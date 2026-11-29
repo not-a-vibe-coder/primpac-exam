@@ -1,0 +1,9 @@
+{
+  "name": "primpac-question-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --port 5173 ./index.html",
+    "build": "bun build ./index.html --outdir dist --minify"
+  }
+}

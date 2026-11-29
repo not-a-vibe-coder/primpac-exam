@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Primpac Question Board</title>
+    <meta name="description" content="Paste objective questions and project them one at a time with a 40-second timer." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./src/glass.css" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <!-- ================= SETUP ================= -->
+    <main id="setup" class="setup">
+      <header class="masthead">
+        <div class="brand">
+          <span class="crest" aria-hidden="true">P</span>
+          <span class="brand-name">Primpac<span class="brand-sub">Question Board</span></span>
+        </div>
+        <ol class="steps" aria-label="How it works">
+          <li><b>01</b> Paste</li>
+          <li><b>02</b> Check</li>
+          <li><b>03</b> Display</li>
+        </ol>
+      </header>
+
+      <section class="hero">
+        <h1>Paste the paper.<br /><em>Let the board run it.</em></h1>
+        <p>
+          Objective questions only. Each one goes up in big type for the whole class, with a countdown,
+          then moves on by itself.
+        </p>
+      </section>
+
+      <section class="workspace">
+        <div class="sheet">
+          <div class="sheet-head">
+            <label for="input" class="mono">Exam questions</label>
+            <div class="sheet-tools">
+              <button type="button" class="link-btn" id="sampleBtn">Load a sample</button>
+              <button type="button" class="link-btn" id="clearBtn">Clear</button>
+            </div>
+          </div>
+          <textarea
+            id="input"
+            spellcheck="false"
+            placeholder="1. What is the capital of Nigeria?
+A. Lagos
+B. Abuja
+C. Kano
+D. Ibadan
+
+2. Which of these is a prime number?
+A) 4   B) 9   C) 7   D) 12"
+          ></textarea>
+          <p class="hint mono">
+            Number each question (1. / 1) / Q1). Letter the options A–E. Options can sit on one line.
+            Answer lines like “Ans: B” are hidden.
+          </p>
+        </div>
+
+        <aside class="launch">
+          <div class="count">
+            <span id="count" class="count-num">0</span>
+            <span class="count-label">questions<br />ready</span>
+          </div>
+
+          <div class="timer-pick">
+            <span class="mono small">Seconds per question</span>
+            <div class="chips" role="radiogroup" aria-label="Seconds per question" id="chips">
+              <button type="button" role="radio" data-sec="20">20</button>
+              <button type="button" role="radio" data-sec="30">30</button>
+              <button type="button" role="radio" data-sec="40">40</button>
+              <button type="button" role="radio" data-sec="60">60</button>
+            </div>
+          </div>
+
+          <label class="toggle">
+            <input type="checkbox" id="soundToggle" checked />
+            <span class="toggle-track"><span class="toggle-dot"></span></span>
+            <span>Chime when the question changes</span>
+          </label>
+
+          <div class="glass-button-wrap launch-btn">
+            <button type="button" class="glass-button" id="displayBtn" disabled>
+              <span class="glass-button-text">Display questions →</span>
+            </button>
+            <div class="glass-button-shadow"></div>
+          </div>
+          <p class="mono small keys">Space pause · ← → move · Esc exit</p>
+        </aside>
+      </section>
+
+      <section class="preview-wrap">
+        <div class="preview-head">
+          <h2>What the class will see</h2>
+          <span id="skipped" class="mono small warn" hidden></span>
+        </div>
+        <ol id="preview" class="preview"></ol>
+      </section>
+    </main>
+
+    <!-- ================= STAGE ================= -->
+    <section id="stage" class="stage" hidden aria-live="polite">
+      <div class="stage-top">
+        <div class="stage-brand mono">Primpac · Objectives</div>
+        <div class="stage-progress">
+          <span class="mono">Question</span>
+          <span id="qNum" class="q-num">1</span>
+          <span class="mono">of <span id="qTotal">1</span></span>
+        </div>
+        <div class="clock" id="clock">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="clock-track" cx="60" cy="60" r="52" />
+            <circle class="clock-fill" id="clockFill" cx="60" cy="60" r="52" />
+          </svg>
+          <span id="clockNum" class="clock-num">40</span>
+        </div>
+      </div>
+
+      <div class="slide-area">
+        <article class="slide" id="slide">
+          <h2 class="question" id="question"></h2>
+          <ul class="options" id="options"></ul>
+        </article>
+
+        <div class="finish" id="finish" hidden>
+          <span class="mono">End of objectives</span>
+          <h2>That’s all <span id="finishCount">0</span> questions.</h2>
+          <div class="finish-actions">
+            <div class="glass-button-wrap">
+              <button type="button" class="glass-button" id="restartBtn">
+                <span class="glass-button-text">Run again</span>
+              </button>
+              <div class="glass-button-shadow"></div>
+            </div>
+            <div class="glass-button-wrap">
+              <button type="button" class="glass-button" id="backBtn">
+                <span class="glass-button-text">Back to editor</span>
+              </button>
+              <div class="glass-button-shadow"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bar"><div class="bar-fill" id="barFill"></div></div>
+
+      <nav class="controls" id="controls" aria-label="Display controls">
+        <div class="glass-button-wrap">
+          <button type="button" class="glass-button" id="prevBtn" aria-label="Previous question">
+            <span class="glass-button-text">←</span>
+          </button>
+          <div class="glass-button-shadow"></div>
+        </div>
+        <div class="glass-button-wrap">
+          <button type="button" class="glass-button" id="pauseBtn">
+            <span class="glass-button-text" id="pauseLabel">Pause</span>
+          </button>
+          <div class="glass-button-shadow"></div>
+        </div>
+        <div class="glass-button-wrap">
+          <button type="button" class="glass-button" id="nextBtn" aria-label="Next question">
+            <span class="glass-button-text">→</span>
+          </button>
+          <div class="glass-button-shadow"></div>
+        </div>
+        <div class="glass-button-wrap">
+          <button type="button" class="glass-button" id="exitBtn">
+            <span class="glass-button-text">Exit</span>
+          </button>
+          <div class="glass-button-shadow"></div>
+        </div>
+      </nav>
+
+      <div class="paused-badge mono" id="pausedBadge" hidden>Paused</div>
+    </section>
+
+    <script type="module" src="./src/app.js"></script>
+  </body>
+</html>
