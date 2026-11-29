@@ -389,71 +389,265 @@ body {
   padding: 48px clamp(16px, 4vw, 48px) 0;
 }
 .preview-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: baseline;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 6px 18px;
   border-bottom: 2px solid var(--ink);
-  padding-bottom: 10px;
+  padding-bottom: 12px;
 }
 .preview-head h2 {
   margin: 0;
   font-size: 28px;
   letter-spacing: -0.02em;
 }
-.warn {
-  color: #9a4a00;
-  background: #fff1df;
-  padding: 4px 10px;
-  border-radius: 99px;
+.preview-sub {
+  margin: 0;
+  color: var(--steel-600);
+  font-size: 14px;
 }
+.preview-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.chip-warn,
+.chip-ok,
+.chip-muted {
+  padding: 5px 12px;
+  border-radius: 99px;
+  border: 0;
+  font-family: var(--mono);
+}
+.chip-warn {
+  background: #fff1df;
+  color: #8a4300;
+  cursor: pointer;
+}
+.chip-warn:hover {
+  background: #ffe4c2;
+}
+.chip-ok {
+  background: #e3ecff;
+  color: var(--blue-600);
+}
+.chip-muted {
+  background: rgba(18, 38, 58, 0.06);
+  color: var(--steel-600);
+  max-width: 46ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tidy-btn {
+  border: 0;
+  cursor: pointer;
+  padding: 7px 14px;
+  border-radius: 99px;
+  font: 600 13px var(--display);
+  color: #fff;
+  background: var(--blue-500);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s;
+}
+.tidy-btn:hover:not(:disabled) {
+  background: var(--blue-600);
+}
+.tidy-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.tidy-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.sheet-tools {
+  align-items: center;
+}
+
 .preview {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 14px;
   margin-top: 18px;
 }
 .preview:empty::before {
-  content: "Nothing yet. Paste questions above and they’ll line up here.";
+  content: "Nothing yet. Paste questions above and they’ll line up here as cards.";
   color: var(--steel-400);
   font-size: 15px;
 }
 .pcard {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 12px;
-  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
   border-radius: 14px;
   background: var(--paper-2);
   box-shadow: 0 0 0 1px rgba(18, 38, 58, 0.08);
+  border-left: 4px solid var(--blue-500);
+}
+.pcard.flagged {
+  border-left-color: #e08a1e;
+  background: #fffaf2;
+}
+.pcard.pulse {
+  animation: pulse 1.2s ease;
+}
+@keyframes pulse {
+  30% {
+    box-shadow: 0 0 0 4px rgba(224, 138, 30, 0.45);
+  }
+}
+.pcard-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 .pcard-n {
-  grid-row: span 2;
   font: 500 12px var(--mono);
   color: var(--blue-600);
-  padding-top: 3px;
+}
+.pcard-actions {
+  display: flex;
+  gap: 4px;
+  opacity: 0.45;
+  transition: opacity 0.2s;
+}
+.pcard:hover .pcard-actions,
+.pcard:focus-within .pcard-actions {
+  opacity: 1;
+}
+.mini {
+  border: 0;
+  background: rgba(18, 38, 58, 0.06);
+  color: var(--ink);
+  border-radius: 7px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  cursor: pointer;
+  font: 500 12px var(--display);
+}
+.mini:hover:not(:disabled) {
+  background: rgba(18, 38, 58, 0.14);
+}
+.mini:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.edit {
+  border-radius: 6px;
+  outline: none;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  transition: background 0.15s, box-shadow 0.15s;
+  overflow-wrap: anywhere;
+}
+.edit:hover {
+  background: rgba(47, 107, 255, 0.06);
+}
+.edit:focus {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--blue-400);
+}
+.edit:empty::before {
+  content: attr(data-placeholder);
+  color: #c0782a;
+}
+.pcard-o .edit:empty::before {
+  content: "empty option";
 }
 .pcard-q {
   font-weight: 600;
   font-size: 15px;
-  line-height: 1.35;
+  line-height: 1.4;
 }
 .pcard-o {
-  margin: 4px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--steel-600);
   display: grid;
-  gap: 2px;
+  gap: 4px;
+}
+.pcard-o li {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: start;
+  gap: 6px;
 }
 .pcard-o b {
   font-family: var(--mono);
   color: var(--ink);
-  margin-right: 6px;
+  padding-top: 2px;
+}
+.pcard-o .mini {
+  height: 22px;
+  min-width: 22px;
+  padding: 0;
+  opacity: 0;
+}
+.pcard-o li:hover .mini,
+.pcard-o li:focus-within .mini {
+  opacity: 1;
+}
+.add-opt {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: 500 13px var(--display);
+  color: var(--blue-600);
+}
+.pcard-issues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.pcard-issues:empty {
+  display: none;
+}
+.pcard-issues li {
+  font: 12px/1.4 var(--mono);
+  color: #8a4300;
+}
+.pcard-issues li::before {
+  content: "⚠ ";
+}
+.add-q {
+  margin-top: 14px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 14px;
+  border: 2px dashed var(--rule);
+  background: transparent;
+  cursor: pointer;
+  font: 600 15px var(--display);
+  color: var(--steel-600);
+}
+.add-q:hover {
+  border-color: var(--blue-400);
+  color: var(--blue-600);
+}
+@media (max-width: 700px) {
+  .preview-head {
+    grid-template-columns: 1fr;
+  }
+  .preview-status {
+    justify-content: flex-start;
+  }
+  .pcard-actions,
+  .pcard-o .mini {
+    opacity: 1;
+  }
 }
 
 /* ================= STAGE ================= */

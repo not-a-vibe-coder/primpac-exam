@@ -42,6 +42,8 @@
           <div class="sheet-head">
             <label for="input" class="mono">Exam questions</label>
             <div class="sheet-tools">
+              <button type="button" class="tidy-btn" id="tidyBtn" disabled>Tidy up</button>
+              <button type="button" class="link-btn" id="undoBtn" hidden>Undo tidy</button>
               <button type="button" class="link-btn" id="sampleBtn">Load a sample</button>
               <button type="button" class="link-btn" id="clearBtn">Clear</button>
             </div>
@@ -59,8 +61,8 @@ D. Ibadan
 A) 4   B) 9   C) 7   D) 12"
           ></textarea>
           <p class="hint mono">
-            Number each question (1. / 1) / Q1). Letter the options A–E. Options can sit on one line.
-            Answer lines like “Ans: B” are hidden.
+            Paste straight from Word, PDF or WhatsApp. Numbers are optional, options can sit on one
+            line, and “Ans: B” lines are hidden. Press <b>Tidy up</b> to rewrite it all neatly numbered.
           </p>
         </div>
 
@@ -98,10 +100,16 @@ A) 4   B) 9   C) 7   D) 12"
 
       <section class="preview-wrap">
         <div class="preview-head">
-          <h2>What the class will see</h2>
-          <span id="skipped" class="mono small warn" hidden></span>
+          <h2>Organize</h2>
+          <p class="preview-sub">Each card is one slide. Click any text to fix it; changes go back into the box.</p>
+          <div class="preview-status">
+            <button type="button" id="issuesChip" class="chip-warn mono small" hidden></button>
+            <span id="okChip" class="chip-ok mono small" hidden>All questions look good</span>
+            <span id="skipped" class="chip-muted mono small" hidden></span>
+          </div>
         </div>
         <ol id="preview" class="preview"></ol>
+        <button type="button" class="add-q" id="addQBtn" hidden>+ Add a question</button>
       </section>
     </main>
 
