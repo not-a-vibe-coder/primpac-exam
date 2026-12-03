@@ -23,6 +23,7 @@
       <nav class="tabs" aria-label="Sections">
         <a href="#board" data-view="board">Question Board</a>
         <a href="#scores" data-view="scores">Score Sheets</a>
+        <a href="#reports" data-view="reports">Report Cards</a>
       </nav>
     </header>
 
@@ -131,21 +132,33 @@ A) 4   B) 9   C) 7   D) 12"
           <ul id="sheetList" class="sheet-list"></ul>
           <div class="sc-backup">
             <p class="mono small">
-              Sheets are saved in this browser on this device. Download a backup now and then, and
-              restore it on another computer.
+              Saved in this browser. Use <b>Send sheet</b> to pass one to the class teacher, and
+              <b>Download backup</b> now and then to keep a copy of everything.
             </p>
             <div class="sc-backup-btns">
-              <button type="button" class="link-btn" id="exportBtn">Download backup</button>
               <label class="link-btn">
-                Restore backup
-                <input type="file" id="importInput" accept="application/json,.json" hidden />
+                Upload sheets
+                <input type="file" id="importInput" accept="application/json,.json" multiple hidden />
               </label>
+              <button type="button" class="link-btn" id="exportBtn">Download backup</button>
             </div>
           </div>
         </aside>
 
         <div class="sc-editor" id="sheetEditor"></div>
       </section>
+    </main>
+
+    <!-- ================= REPORT CARDS ================= -->
+    <main id="reports" class="setup" hidden>
+      <section class="hero">
+        <h1>Every subject.<br /><em>One report per pupil.</em></h1>
+        <p>
+          Collect the sheets from each subject teacher, upload them here, and the whole class’s report
+          cards are put together pupil by pupil.
+        </p>
+      </section>
+      <section class="sc-grid" id="reportsRoot"></section>
     </main>
 
     <!-- Filled in just before printing; only this shows on paper. -->
@@ -227,7 +240,6 @@ A) 4   B) 9   C) 7   D) 12"
       <div class="paused-badge mono" id="pausedBadge" hidden>Paused</div>
     </section>
 
-    <script type="module" src="./src/app.js"></script>
-    <script type="module" src="./src/scores.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>

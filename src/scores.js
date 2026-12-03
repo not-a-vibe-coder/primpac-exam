@@ -1,29 +1,12 @@
 // Score Sheets: per class/subject records of test and exam scores, with totals, grades,
 // positions and a print layout. Everything is saved in this browser's localStorage.
 
+import { GRADES, PASS_MARK, TERMS, esc, ordinal, fmt, gradeFor, compute } from "./grading.js";
+
 const $ = (id) => document.getElementById(id);
 const KEY = "pq.sheets";
 
-const GRADES = [
-  { min: 70, grade: "A", remark: "Excellent" },
-  { min: 60, grade: "B", remark: "Very good" },
-  { min: 50, grade: "C", remark: "Good" },
-  { min: 45, grade: "D", remark: "Fair" },
-  { min: 40, grade: "E", remark: "Pass" },
-  { min: 0, grade: "F", remark: "Fail" },
-];
-const PASS_MARK = 40;
-const TERMS = ["First Term", "Second Term", "Third Term"];
-
 const uid = () => Math.random().toString(36).slice(2, 10);
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const ordinal = (n) => {
-  const s = ["th", "st", "nd", "rd"];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
-};
-const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
 function currentSession() {
   const d = new Date();
@@ -82,6 +65,8 @@ function save() {
   }
   renderList();
 }
+export const getSheets = () => sheets;
+export { compute, sheetTitle, esc, ordinal, fmt, download, slug, gradeFor, GRADES, PASS_MARK, TERMS };
 const active = () => sheets.find((s) => s.id === activeId) ?? null;
 function setActive(id) {
   activeId = id;
@@ -90,35 +75,6 @@ function setActive(id) {
   } catch {}
   renderList();
   renderEditor();
-}
-
-// ---------------- Maths ----------------
-function compute(sheet) {
-  const maxTotal = sheet.columns.reduce((a, c) => a + (Number(c.max) || 0), 0);
-  const rows = sheet.students.map((st) => {
-    const vals = sheet.columns.map((c) => st.scores[c.id]);
-    const any = vals.some((v) => v != null && v !== "");
-    const total = vals.reduce((a, v) => a + (Number(v) || 0), 0);
-    const pct = maxTotal ? (total / maxTotal) * 100 : 0;
-    const g = any ? GRADES.find((x) => pct >= x.min) : null;
-    return { st, any, total, pct, grade: g?.grade ?? "", remark: g?.remark ?? "" };
-  });
-  // Positions: highest total first, ties share a position (1st, 2nd, 2nd, 4th).
-  const scored = rows.filter((r) => r.any).sort((a, b) => b.total - a.total);
-  scored.forEach((r, i) => {
-    r.position = i > 0 && r.total === scored[i - 1].total ? scored[i - 1].position : i + 1;
-  });
-  const totals = scored.map((r) => r.total);
-  const summary = {
-    count: sheet.students.length,
-    scored: scored.length,
-    maxTotal,
-    average: totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : null,
-    highest: totals.length ? Math.max(...totals) : null,
-    lowest: totals.length ? Math.min(...totals) : null,
-    passed: scored.filter((r) => r.pct >= PASS_MARK).length,
-  };
-  return { rows, summary };
 }
 
 // ---------------- Sheet list ----------------
@@ -191,7 +147,8 @@ function renderEditor() {
       <div class="sc-card-head">
         <h2>${esc(sheetTitle(s))}</h2>
         <div class="sc-card-actions">
-          <button type="button" class="mini" data-act="dup">Copy for another subject</button>
+          <button type="button" class="mini send" data-act="send" title="Save this sheet as a file to send to the class teacher">Send sheet ↗</button>
+          <button type="button" class="mini" data-act="dup" title="A new sheet for this class with the same pupils, ready for the next subject">New subject, same pupils</button>
           <button type="button" class="mini danger" data-act="delsheet">Delete sheet</button>
         </div>
       </div>
@@ -431,6 +388,9 @@ editor.addEventListener("click", (e) => {
     sheets = sheets.filter((x) => x.id !== s.id);
     save();
     setActive(sheets[0]?.id ?? null);
+  } else if (act === "send") {
+    const file = `${slug(sheetTitle(s))}-${slug(s.term)}.primpac.json`;
+    download(file, JSON.stringify({ app: "primpac", version: 1, kind: "sheet", sheets: [s] }, null, 2), "application/json");
   } else if (act === "csv") {
     downloadCSV(s);
   } else if (act === "print") {
@@ -447,17 +407,25 @@ function orderedRows(s) {
   return { list, summary };
 }
 
+export function printHeader(school, subtitle) {
+  return `<header class="p-head">
+      <div class="p-crest">P</div>
+      <div>
+        <h1>${esc(school || "Primpac School")}</h1>
+        <p>${subtitle}</p>
+      </div>
+    </header>`;
+}
+
+export const gradeKey = () =>
+  `<p class="p-key"><b>Grading:</b> ${GRADES.map((g, i) => `${g.grade} ${i === 0 ? `${g.min}–100` : `${g.min}–${GRADES[i - 1].min - 1}`}% (${g.remark})`).join(" · ")}</p>`;
+
+
 function printSheet(s) {
   const { list, summary } = orderedRows(s);
   const d = (v) => (v == null ? "–" : fmt(v));
   $("printArea").innerHTML = `
-    <header class="p-head">
-      <div class="p-crest">P</div>
-      <div>
-        <h1>${esc(s.school || "Primpac School")}</h1>
-        <p>Continuous Assessment &amp; Examination Score Sheet</p>
-      </div>
-    </header>
+    ${printHeader(s.school, "Continuous Assessment &amp; Examination Score Sheet")}
     <table class="p-meta">
       <tr><th>Class</th><td>${esc(s.className)}</td><th>Subject</th><td>${esc(s.subject)}</td></tr>
       <tr><th>Term</th><td>${esc(s.term)}</td><th>Session</th><td>${esc(s.session)}</td></tr>
@@ -486,15 +454,20 @@ function printSheet(s) {
         <tr><th>Highest score</th><td>${d(summary.highest)}</td><th>Lowest score</th><td>${d(summary.lowest)}</td></tr>
         <tr><th>Passed (${PASS_MARK}% and above)</th><td colspan="3">${summary.scored ? `${summary.passed} of ${summary.scored}` : "–"}</td></tr>
       </table>
-      <p class="p-key"><b>Grading:</b> ${GRADES.map((g, i) => `${g.grade} ${i === 0 ? `${g.min}–100` : `${g.min}–${GRADES[i - 1].min - 1}`}% (${g.remark})`).join(" · ")}</p>
+      ${gradeKey()}
       <div class="p-sign">
         <div><span></span>Class teacher’s signature &amp; date</div>
         <div><span></span>Head teacher’s signature &amp; date</div>
       </div>
     </div>`;
-  document.title = `${sheetTitle(s)} - ${s.term} ${s.session}`;
+  printNow(`${sheetTitle(s)} - ${s.term} ${s.session}`);
+}
+
+export function printNow(title) {
+  const before = document.title;
+  document.title = title;
   window.print();
-  document.title = "Primpac Question Board";
+  document.title = before;
 }
 
 // ---------------- CSV & backup ----------------
@@ -530,32 +503,69 @@ $("exportBtn").addEventListener("click", () => {
   download(`primpac-scores-backup-${day}.json`, JSON.stringify({ app: "primpac", version: 1, sheets }, null, 2), "application/json");
 });
 
-$("importInput").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
-  e.target.value = "";
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    const incoming = (Array.isArray(data) ? data : data.sheets) ?? [];
-    const valid = incoming.filter((s) => s && s.id && Array.isArray(s.columns) && Array.isArray(s.students));
-    if (!valid.length) throw new Error("no sheets");
-    const ids = new Set(valid.map((s) => s.id));
-    const replacing = sheets.filter((s) => ids.has(s.id)).length;
-    if (!confirm(`Restore ${valid.length} sheet${valid.length === 1 ? "" : "s"}?${replacing ? ` ${replacing} with the same name on this device will be replaced by the backup copy.` : ""}`)) return;
-    sheets = [...sheets.filter((s) => !ids.has(s.id)), ...valid];
-    save();
-    setActive(valid[0].id);
-  } catch {
-    alert("That file isn’t a Primpac score backup.");
+// Add sheets from files (a teacher's sent sheet, or a full backup). A sheet already here
+// with the same id is replaced only when the file's copy is newer.
+export async function importFiles(files) {
+  const report = { added: [], updated: [], older: [], bad: [] };
+  for (const file of files) {
+    let incoming;
+    try {
+      const data = JSON.parse(await file.text());
+      incoming = ((Array.isArray(data) ? data : data.sheets) ?? []).filter(
+        (x) => x && x.id && Array.isArray(x.columns) && Array.isArray(x.students),
+      );
+      if (!incoming.length) throw 0;
+    } catch {
+      report.bad.push(file.name);
+      continue;
+    }
+    for (const sh of incoming) {
+      const i = sheets.findIndex((x) => x.id === sh.id);
+      if (i < 0) {
+        sheets.push(sh);
+        report.added.push(sheetTitle(sh));
+      } else if ((sh.updated ?? 0) > (sheets[i].updated ?? 0)) {
+        sheets[i] = sh;
+        report.updated.push(sheetTitle(sh));
+      } else report.older.push(sheetTitle(sh));
+    }
   }
+  if (report.added.length || report.updated.length) {
+    const keep = activeId;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(sheets));
+    } catch {
+      alert("This browser couldn't save the uploaded sheets. Free up space or use another browser.");
+    }
+    renderList();
+    if (keep) renderEditor();
+  }
+  const lines = [];
+  if (report.added.length) lines.push(`Added: ${report.added.join(", ")}`);
+  if (report.updated.length) lines.push(`Updated to the newer copy: ${report.updated.join(", ")}`);
+  if (report.older.length) lines.push(`Already up to date: ${report.older.join(", ")}`);
+  if (report.bad.length) lines.push(`Not a Primpac sheet: ${report.bad.join(", ")}`);
+  alert(lines.join("\n\n") || "Nothing to add.");
+  document.dispatchEvent(new CustomEvent("sheets-changed"));
+  return report;
+}
+
+$("importInput").addEventListener("change", async (e) => {
+  const files = [...(e.target.files ?? [])];
+  e.target.value = "";
+  if (!files.length) return;
+  const r = await importFiles(files);
+  if (!activeId && sheets.length) setActive(sheets[0].id);
+  else if (r.added.length === 1 && files.length === 1) setActive(sheets.at(-1).id);
 });
 
 // ---------------- Views ----------------
+const VIEWS = { board: ["setup", "Question Board"], scores: ["scores", "Score Sheets"], reports: ["reports", "Report Cards"] };
 function route() {
-  const view = location.hash === "#scores" ? "scores" : "board";
-  $("setup").hidden = view !== "board";
-  $("scores").hidden = view !== "scores";
-  $("brandSub").textContent = view === "scores" ? "Score Sheets" : "Question Board";
+  const view = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "board";
+  for (const [k, [id]] of Object.entries(VIEWS)) $(id).hidden = k !== view;
+  $("brandSub").textContent = VIEWS[view][1];
+  document.dispatchEvent(new CustomEvent("view", { detail: view }));
   for (const a of document.querySelectorAll(".tabs a")) {
     a.toggleAttribute("aria-current", a.dataset.view === view);
     if (a.dataset.view === view) a.setAttribute("aria-current", "page");
