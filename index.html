@@ -15,20 +15,19 @@
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
-    <!-- ================= SETUP ================= -->
-    <main id="setup" class="setup">
-      <header class="masthead">
-        <div class="brand">
-          <span class="crest" aria-hidden="true">P</span>
-          <span class="brand-name">Primpac<span class="brand-sub">Question Board</span></span>
-        </div>
-        <ol class="steps" aria-label="How it works">
-          <li><b>01</b> Paste</li>
-          <li><b>02</b> Check</li>
-          <li><b>03</b> Display</li>
-        </ol>
-      </header>
+    <header class="masthead">
+      <div class="brand">
+        <span class="crest" aria-hidden="true">P</span>
+        <span class="brand-name">Primpac<span class="brand-sub" id="brandSub">Question Board</span></span>
+      </div>
+      <nav class="tabs" aria-label="Sections">
+        <a href="#board" data-view="board">Question Board</a>
+        <a href="#scores" data-view="scores">Score Sheets</a>
+      </nav>
+    </header>
 
+    <!-- ================= QUESTION BOARD ================= -->
+    <main id="setup" class="setup">
       <section class="hero">
         <h1>Paste the paper.<br /><em>Let the board run it.</em></h1>
         <p>
@@ -113,6 +112,45 @@ A) 4   B) 9   C) 7   D) 12"
       </section>
     </main>
 
+    <!-- ================= SCORE SHEETS ================= -->
+    <main id="scores" class="setup" hidden>
+      <section class="hero">
+        <h1>Record the scores.<br /><em>Print the sheet.</em></h1>
+        <p>
+          One sheet per class and subject. Type in the test and exam marks; totals, grades and
+          positions work themselves out.
+        </p>
+      </section>
+
+      <section class="sc-grid">
+        <aside class="sc-list">
+          <div class="sc-list-head">
+            <h2>Your sheets</h2>
+            <button type="button" class="tidy-btn" id="newSheetBtn">+ New sheet</button>
+          </div>
+          <ul id="sheetList" class="sheet-list"></ul>
+          <div class="sc-backup">
+            <p class="mono small">
+              Sheets are saved in this browser on this device. Download a backup now and then, and
+              restore it on another computer.
+            </p>
+            <div class="sc-backup-btns">
+              <button type="button" class="link-btn" id="exportBtn">Download backup</button>
+              <label class="link-btn">
+                Restore backup
+                <input type="file" id="importInput" accept="application/json,.json" hidden />
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        <div class="sc-editor" id="sheetEditor"></div>
+      </section>
+    </main>
+
+    <!-- Filled in just before printing; only this shows on paper. -->
+    <div id="printArea" class="print-area" aria-hidden="true"></div>
+
     <!-- ================= STAGE ================= -->
     <section id="stage" class="stage" hidden aria-live="polite">
       <div class="stage-top">
@@ -190,5 +228,6 @@ A) 4   B) 9   C) 7   D) 12"
     </section>
 
     <script type="module" src="./src/app.js"></script>
+    <script type="module" src="./src/scores.js"></script>
   </body>
 </html>

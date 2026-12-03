@@ -1,0 +1,568 @@
+// Score Sheets: per class/subject records of test and exam scores, with totals, grades,
+// positions and a print layout. Everything is saved in this browser's localStorage.
+
+const $ = (id) => document.getElementById(id);
+const KEY = "pq.sheets";
+
+const GRADES = [
+  { min: 70, grade: "A", remark: "Excellent" },
+  { min: 60, grade: "B", remark: "Very good" },
+  { min: 50, grade: "C", remark: "Good" },
+  { min: 45, grade: "D", remark: "Fair" },
+  { min: 40, grade: "E", remark: "Pass" },
+  { min: 0, grade: "F", remark: "Fail" },
+];
+const PASS_MARK = 40;
+const TERMS = ["First Term", "Second Term", "Third Term"];
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = (s) =>
+  String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const ordinal = (n) => {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+};
+const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+
+function currentSession() {
+  const d = new Date();
+  const y = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1; // sessions start in September
+  return `${y}/${y + 1}`;
+}
+
+function newSheet(from) {
+  return {
+    id: uid(),
+    school: from?.school ?? "Primpac School",
+    className: from?.className ?? "",
+    subject: "",
+    term: from?.term ?? TERMS[0],
+    session: from?.session ?? currentSession(),
+    teacher: from?.teacher ?? "",
+    columns: from?.columns.map((c) => ({ ...c, id: uid() })) ?? [
+      { id: uid(), name: "1st Test", max: 20 },
+      { id: uid(), name: "2nd Test", max: 20 },
+      { id: uid(), name: "Exam", max: 60 },
+    ],
+    students: [],
+    printOrder: "entered",
+    updated: Date.now(),
+  };
+}
+
+// ---------------- Storage ----------------
+let sheets = load();
+let activeId = (() => {
+  try {
+    return sessionStorage.getItem("pq.activeSheet");
+  } catch {
+    return null;
+  }
+})();
+
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+let saveFailed = false;
+function save() {
+  const s = active();
+  if (s) s.updated = Date.now();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(sheets));
+    saveFailed = false;
+  } catch {
+    if (!saveFailed) alert("This browser couldn't save the sheet. Download a backup so nothing is lost.");
+    saveFailed = true;
+  }
+  renderList();
+}
+const active = () => sheets.find((s) => s.id === activeId) ?? null;
+function setActive(id) {
+  activeId = id;
+  try {
+    sessionStorage.setItem("pq.activeSheet", id ?? "");
+  } catch {}
+  renderList();
+  renderEditor();
+}
+
+// ---------------- Maths ----------------
+function compute(sheet) {
+  const maxTotal = sheet.columns.reduce((a, c) => a + (Number(c.max) || 0), 0);
+  const rows = sheet.students.map((st) => {
+    const vals = sheet.columns.map((c) => st.scores[c.id]);
+    const any = vals.some((v) => v != null && v !== "");
+    const total = vals.reduce((a, v) => a + (Number(v) || 0), 0);
+    const pct = maxTotal ? (total / maxTotal) * 100 : 0;
+    const g = any ? GRADES.find((x) => pct >= x.min) : null;
+    return { st, any, total, pct, grade: g?.grade ?? "", remark: g?.remark ?? "" };
+  });
+  // Positions: highest total first, ties share a position (1st, 2nd, 2nd, 4th).
+  const scored = rows.filter((r) => r.any).sort((a, b) => b.total - a.total);
+  scored.forEach((r, i) => {
+    r.position = i > 0 && r.total === scored[i - 1].total ? scored[i - 1].position : i + 1;
+  });
+  const totals = scored.map((r) => r.total);
+  const summary = {
+    count: sheet.students.length,
+    scored: scored.length,
+    maxTotal,
+    average: totals.length ? totals.reduce((a, b) => a + b, 0) / totals.length : null,
+    highest: totals.length ? Math.max(...totals) : null,
+    lowest: totals.length ? Math.min(...totals) : null,
+    passed: scored.filter((r) => r.pct >= PASS_MARK).length,
+  };
+  return { rows, summary };
+}
+
+// ---------------- Sheet list ----------------
+const sheetList = $("sheetList");
+
+function sheetTitle(s) {
+  return [s.className, s.subject].filter(Boolean).join(" · ") || "Untitled sheet";
+}
+
+function renderList() {
+  sheetList.innerHTML = sheets.length
+    ? [...sheets]
+        .sort((a, b) => b.updated - a.updated)
+        .map(
+          (s) => `<li>
+            <button type="button" class="sheet-item${s.id === activeId ? " on" : ""}" data-id="${s.id}">
+              <span class="sheet-item-title">${esc(sheetTitle(s))}</span>
+              <span class="mono small">${esc(s.term)} · ${esc(s.session)} · ${s.students.length} pupil${s.students.length === 1 ? "" : "s"}</span>
+            </button>
+          </li>`,
+        )
+        .join("")
+    : `<li class="sheet-empty">No sheets yet.</li>`;
+}
+
+sheetList.addEventListener("click", (e) => {
+  const b = e.target.closest(".sheet-item");
+  if (b) setActive(b.dataset.id);
+});
+
+$("newSheetBtn").addEventListener("click", () => {
+  const s = newSheet(active());
+  sheets.push(s);
+  save();
+  setActive(s.id);
+  $("sheetEditor").querySelector('[data-meta="className"]')?.focus();
+});
+
+// ---------------- Editor ----------------
+const editor = $("sheetEditor");
+
+function metaField(label, key, value, attrs = "") {
+  return `<label class="field"><span class="mono small">${label}</span><input data-meta="${key}" value="${esc(value)}" ${attrs} /></label>`;
+}
+
+function renderEditor() {
+  const s = active();
+  if (!s) {
+    editor.innerHTML = `<div class="sc-empty">
+      <h2>Start a score sheet</h2>
+      <p>Make one sheet for each class and subject, e.g. <b>Primary 4 · Mathematics</b>. Add the pupils’ names once and type in their test and exam scores as they come.</p>
+      <button type="button" class="tidy-btn" data-act="new">+ New sheet</button>
+    </div>`;
+    return;
+  }
+
+  const cols = s.columns
+    .map(
+      (c) => `<div class="col-chip" data-col="${c.id}">
+        <input class="col-name" data-colfield="name" value="${esc(c.name)}" aria-label="Column name" />
+        <span class="mono small">out of</span>
+        <input class="col-max" data-colfield="max" type="number" min="1" max="1000" value="${c.max}" aria-label="Maximum score for ${esc(c.name)}" />
+        ${s.columns.length > 1 ? `<button type="button" class="mini" data-act="delcol" aria-label="Remove ${esc(c.name)}">×</button>` : ""}
+      </div>`,
+    )
+    .join("");
+
+  editor.innerHTML = `
+    <div class="sc-card">
+      <div class="sc-card-head">
+        <h2>${esc(sheetTitle(s))}</h2>
+        <div class="sc-card-actions">
+          <button type="button" class="mini" data-act="dup">Copy for another subject</button>
+          <button type="button" class="mini danger" data-act="delsheet">Delete sheet</button>
+        </div>
+      </div>
+      <div class="meta-grid">
+        ${metaField("School", "school", s.school)}
+        ${metaField("Class", "className", s.className, 'placeholder="e.g. Primary 4A"')}
+        ${metaField("Subject", "subject", s.subject, 'placeholder="e.g. Mathematics"')}
+        <label class="field"><span class="mono small">Term</span>
+          <select data-meta="term">${TERMS.map((t) => `<option${t === s.term ? " selected" : ""}>${t}</option>`).join("")}</select>
+        </label>
+        ${metaField("Session", "session", s.session, 'placeholder="2026/2027"')}
+        ${metaField("Class teacher", "teacher", s.teacher, 'placeholder="Name"')}
+      </div>
+
+      <div class="cols-row">
+        <span class="mono small cols-label">Score columns</span>
+        <div class="cols">${cols}</div>
+        <button type="button" class="add-opt" data-act="addcol">+ column</button>
+        <span class="mono small cols-total" id="maxTotal"></span>
+      </div>
+    </div>
+
+    <div class="sc-card sc-table-card">
+      <div class="table-scroll">
+        <table class="score-table" id="scoreTable">
+          <thead>
+            <tr>
+              <th class="num">S/N</th>
+              <th class="name">Pupil’s name</th>
+              ${s.columns.map((c) => `<th class="score">${esc(c.name)}<small>/${c.max}</small></th>`).join("")}
+              <th class="calc">Total<small>/${s.columns.reduce((a, c) => a + (Number(c.max) || 0), 0)}</small></th>
+              <th class="calc">Grade</th>
+              <th class="calc">Position</th>
+              <th class="calc remark">Remark</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="scoreBody">${s.students.map((st, i) => rowHTML(s, st, i)).join("")}</tbody>
+        </table>
+      </div>
+      <div class="add-row">
+        <button type="button" class="add-opt" data-act="addrow">+ Add pupil</button>
+        <details class="bulk">
+          <summary class="add-opt">Paste a list of names</summary>
+          <textarea id="bulkNames" rows="6" placeholder="One name per line&#10;Adaeze Okafor&#10;Tunde Bello&#10;…"></textarea>
+          <button type="button" class="tidy-btn" data-act="bulk">Add these names</button>
+        </details>
+      </div>
+      <p class="mono small table-hint">Enter moves down the column, so you can type one test for the whole class in one go.</p>
+    </div>
+
+    <div class="sc-card sc-foot">
+      <dl class="summary" id="summary"></dl>
+      <div class="print-row">
+        <label class="field compact"><span class="mono small">Print order</span>
+          <select data-meta="printOrder">
+            <option value="entered"${s.printOrder === "entered" ? " selected" : ""}>As entered</option>
+            <option value="alpha"${s.printOrder === "alpha" ? " selected" : ""}>A to Z</option>
+            <option value="position"${s.printOrder === "position" ? " selected" : ""}>By position</option>
+          </select>
+        </label>
+        <button type="button" class="link-btn" data-act="csv">Download as spreadsheet (CSV)</button>
+        <div class="glass-button-wrap print-btn">
+          <button type="button" class="glass-button" data-act="print">
+            <span class="glass-button-text">Print score sheet</span>
+          </button>
+          <div class="glass-button-shadow"></div>
+        </div>
+      </div>
+    </div>`;
+  refreshCalcs();
+}
+
+function rowHTML(s, st, i) {
+  return `<tr data-st="${st.id}">
+    <td class="num">${i + 1}</td>
+    <td class="name"><input data-name value="${esc(st.name)}" placeholder="Pupil’s name" aria-label="Pupil ${i + 1} name" /></td>
+    ${s.columns
+      .map(
+        (c) =>
+          `<td class="score"><input data-score="${c.id}" type="number" inputmode="decimal" min="0" max="${c.max}" step="any" value="${st.scores[c.id] ?? ""}" aria-label="${esc(c.name)} for pupil ${i + 1}" /></td>`,
+      )
+      .join("")}
+    <td class="calc" data-out="total"></td>
+    <td class="calc" data-out="grade"></td>
+    <td class="calc" data-out="position"></td>
+    <td class="calc remark" data-out="remark"></td>
+    <td><button type="button" class="mini row-del" data-act="delrow" aria-label="Remove pupil ${i + 1}">×</button></td>
+  </tr>`;
+}
+
+// Update totals, grades, positions and the summary without rebuilding inputs (keeps focus).
+function refreshCalcs() {
+  const s = active();
+  if (!s) return;
+  const { rows, summary } = compute(s);
+  for (const r of rows) {
+    const tr = editor.querySelector(`tr[data-st="${r.st.id}"]`);
+    if (!tr) continue;
+    tr.querySelector('[data-out="total"]').textContent = r.any ? fmt(r.total) : "";
+    tr.querySelector('[data-out="grade"]').textContent = r.grade;
+    tr.querySelector('[data-out="grade"]').dataset.g = r.grade;
+    tr.querySelector('[data-out="position"]').textContent = r.position ? ordinal(r.position) : "";
+    tr.querySelector('[data-out="remark"]').textContent = r.remark;
+  }
+  $("maxTotal").textContent = `Total marks: ${summary.maxTotal}`;
+  $("summary").innerHTML = summaryHTML(summary);
+}
+
+function summaryHTML(m) {
+  const d = (v) => (v == null ? "–" : fmt(v));
+  return `
+    <div><dt>Pupils</dt><dd>${m.count}</dd></div>
+    <div><dt>Class average</dt><dd>${d(m.average)}</dd></div>
+    <div><dt>Highest</dt><dd>${d(m.highest)}</dd></div>
+    <div><dt>Lowest</dt><dd>${d(m.lowest)}</dd></div>
+    <div><dt>Passed (${PASS_MARK}%+)</dt><dd>${m.scored ? `${m.passed}/${m.scored}` : "–"}</dd></div>`;
+}
+
+editor.addEventListener("input", (e) => {
+  const s = active();
+  if (!s) return;
+  const t = e.target;
+
+  if (t.dataset.meta) {
+    s[t.dataset.meta] = t.value;
+    save();
+    const h = editor.querySelector(".sc-card-head h2");
+    if (h) h.textContent = sheetTitle(s);
+    return;
+  }
+
+  const colEl = t.closest("[data-col]");
+  if (colEl) {
+    const c = s.columns.find((x) => x.id === colEl.dataset.col);
+    if (t.dataset.colfield === "name") c.name = t.value;
+    else c.max = Math.max(1, Number(t.value) || 1);
+    save();
+    return; // headers rebuild on blur (change event) so typing isn't interrupted
+  }
+
+  const tr = t.closest("tr[data-st]");
+  if (!tr) return;
+  const st = s.students.find((x) => x.id === tr.dataset.st);
+  if ("name" in t.dataset) st.name = t.value;
+  else if (t.dataset.score) {
+    const c = s.columns.find((x) => x.id === t.dataset.score);
+    if (t.value === "") st.scores[c.id] = null;
+    else {
+      const v = Number(t.value);
+      const over = v > c.max || v < 0;
+      t.classList.toggle("over", over);
+      t.title = over ? `${c.name} is out of ${c.max}` : "";
+      st.scores[c.id] = Number.isFinite(v) ? v : null;
+    }
+    refreshCalcs();
+  }
+  save();
+});
+
+// Column name/max edits rebuild the table headers once the field is left.
+editor.addEventListener("change", (e) => {
+  if (e.target.closest("[data-col]")) renderEditor();
+});
+
+editor.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const t = e.target;
+  const tr = t.closest("tr[data-st]");
+  if (!tr) return;
+  e.preventDefault();
+  const sel = "name" in t.dataset ? "[data-name]" : `[data-score="${t.dataset.score}"]`;
+  const next = tr.nextElementSibling?.querySelector(sel);
+  if (next) next.focus(), next.select?.();
+  else if ("name" in t.dataset) {
+    addRows([""]);
+    editor.querySelector("#scoreBody tr:last-child [data-name]")?.focus();
+  } else t.blur();
+});
+
+function addRows(names) {
+  const s = active();
+  for (const name of names) s.students.push({ id: uid(), name, scores: {} });
+  save();
+  renderEditor();
+}
+
+editor.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const s = active();
+  const act = b.dataset.act;
+
+  if (act === "new") return $("newSheetBtn").click();
+  if (!s) return;
+
+  if (act === "addrow") {
+    addRows([""]);
+    editor.querySelector("#scoreBody tr:last-child [data-name]")?.focus();
+  } else if (act === "delrow") {
+    const id = b.closest("tr").dataset.st;
+    const st = s.students.find((x) => x.id === id);
+    const hasScores = Object.values(st.scores).some((v) => v != null);
+    if (hasScores && !confirm(`Remove ${st.name || "this pupil"} and their scores?`)) return;
+    s.students = s.students.filter((x) => x.id !== id);
+    save();
+    renderEditor();
+  } else if (act === "bulk") {
+    const names = $("bulkNames")
+      .value.split("\n")
+      .map((n) => n.replace(/^\s*\d+[.)]\s*/, "").trim())
+      .filter(Boolean);
+    if (names.length) addRows(names);
+  } else if (act === "addcol") {
+    s.columns.push({ id: uid(), name: `Test ${s.columns.length + 1}`, max: 10 });
+    save();
+    renderEditor();
+  } else if (act === "delcol") {
+    const id = b.closest("[data-col]").dataset.col;
+    const c = s.columns.find((x) => x.id === id);
+    const used = s.students.some((st) => st.scores[id] != null);
+    if (used && !confirm(`Remove the “${c.name}” column and all its scores?`)) return;
+    s.columns = s.columns.filter((x) => x.id !== id);
+    for (const st of s.students) delete st.scores[id];
+    save();
+    renderEditor();
+  } else if (act === "dup") {
+    // Same class, pupils and columns, blank scores: for the next subject.
+    const copy = newSheet(s);
+    copy.students = s.students.map((st) => ({ id: uid(), name: st.name, scores: {} }));
+    sheets.push(copy);
+    save();
+    setActive(copy.id);
+    editor.querySelector('[data-meta="subject"]')?.focus();
+  } else if (act === "delsheet") {
+    if (!confirm(`Delete “${sheetTitle(s)}” and all its scores? This can’t be undone.`)) return;
+    sheets = sheets.filter((x) => x.id !== s.id);
+    save();
+    setActive(sheets[0]?.id ?? null);
+  } else if (act === "csv") {
+    downloadCSV(s);
+  } else if (act === "print") {
+    printSheet(s);
+  }
+});
+
+// ---------------- Print ----------------
+function orderedRows(s) {
+  const { rows, summary } = compute(s);
+  const list = rows.filter((r) => r.st.name.trim() || r.any);
+  if (s.printOrder === "alpha") list.sort((a, b) => a.st.name.localeCompare(b.st.name));
+  if (s.printOrder === "position") list.sort((a, b) => (a.position ?? 1e9) - (b.position ?? 1e9));
+  return { list, summary };
+}
+
+function printSheet(s) {
+  const { list, summary } = orderedRows(s);
+  const d = (v) => (v == null ? "–" : fmt(v));
+  $("printArea").innerHTML = `
+    <header class="p-head">
+      <div class="p-crest">P</div>
+      <div>
+        <h1>${esc(s.school || "Primpac School")}</h1>
+        <p>Continuous Assessment &amp; Examination Score Sheet</p>
+      </div>
+    </header>
+    <table class="p-meta">
+      <tr><th>Class</th><td>${esc(s.className)}</td><th>Subject</th><td>${esc(s.subject)}</td></tr>
+      <tr><th>Term</th><td>${esc(s.term)}</td><th>Session</th><td>${esc(s.session)}</td></tr>
+      <tr><th>Class teacher</th><td colspan="3">${esc(s.teacher)}</td></tr>
+    </table>
+    <table class="p-table">
+      <thead><tr>
+        <th>S/N</th><th class="l">Pupil’s name</th>
+        ${s.columns.map((c) => `<th>${esc(c.name)}<br /><small>(${c.max})</small></th>`).join("")}
+        <th>Total<br /><small>(${summary.maxTotal})</small></th><th>Grade</th><th>Position</th><th class="l">Remark</th>
+      </tr></thead>
+      <tbody>${list
+        .map(
+          (r, i) => `<tr>
+          <td>${i + 1}</td><td class="l">${esc(r.st.name)}</td>
+          ${s.columns.map((c) => `<td>${r.st.scores[c.id] ?? ""}</td>`).join("")}
+          <td><b>${r.any ? fmt(r.total) : ""}</b></td><td>${r.grade}</td>
+          <td>${r.position ? ordinal(r.position) : ""}</td><td class="l">${r.remark}</td>
+        </tr>`,
+        )
+        .join("")}</tbody>
+    </table>
+    <div class="p-foot">
+      <table class="p-summary">
+        <tr><th>No. of pupils</th><td>${summary.count}</td><th>Class average</th><td>${d(summary.average)}</td></tr>
+        <tr><th>Highest score</th><td>${d(summary.highest)}</td><th>Lowest score</th><td>${d(summary.lowest)}</td></tr>
+        <tr><th>Passed (${PASS_MARK}% and above)</th><td colspan="3">${summary.scored ? `${summary.passed} of ${summary.scored}` : "–"}</td></tr>
+      </table>
+      <p class="p-key"><b>Grading:</b> ${GRADES.map((g, i) => `${g.grade} ${i === 0 ? `${g.min}–100` : `${g.min}–${GRADES[i - 1].min - 1}`}% (${g.remark})`).join(" · ")}</p>
+      <div class="p-sign">
+        <div><span></span>Class teacher’s signature &amp; date</div>
+        <div><span></span>Head teacher’s signature &amp; date</div>
+      </div>
+    </div>`;
+  document.title = `${sheetTitle(s)} - ${s.term} ${s.session}`;
+  window.print();
+  document.title = "Primpac Question Board";
+}
+
+// ---------------- CSV & backup ----------------
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "sheet";
+
+function downloadCSV(s) {
+  const { list } = orderedRows(s);
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const head = ["S/N", "Name", ...s.columns.map((c) => `${c.name} (${c.max})`), "Total", "Grade", "Position", "Remark"];
+  const lines = list.map((r, i) => [
+    i + 1,
+    r.st.name,
+    ...s.columns.map((c) => r.st.scores[c.id] ?? ""),
+    r.any ? fmt(r.total) : "",
+    r.grade,
+    r.position ? ordinal(r.position) : "",
+    r.remark,
+  ]);
+  const text = [head, ...lines].map((l) => l.map(cell).join(",")).join("\r\n");
+  download(`${slug(sheetTitle(s))}-${slug(s.term)}.csv`, "﻿" + text, "text/csv");
+}
+
+$("exportBtn").addEventListener("click", () => {
+  const day = new Date().toISOString().slice(0, 10);
+  download(`primpac-scores-backup-${day}.json`, JSON.stringify({ app: "primpac", version: 1, sheets }, null, 2), "application/json");
+});
+
+$("importInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const incoming = (Array.isArray(data) ? data : data.sheets) ?? [];
+    const valid = incoming.filter((s) => s && s.id && Array.isArray(s.columns) && Array.isArray(s.students));
+    if (!valid.length) throw new Error("no sheets");
+    const ids = new Set(valid.map((s) => s.id));
+    const replacing = sheets.filter((s) => ids.has(s.id)).length;
+    if (!confirm(`Restore ${valid.length} sheet${valid.length === 1 ? "" : "s"}?${replacing ? ` ${replacing} with the same name on this device will be replaced by the backup copy.` : ""}`)) return;
+    sheets = [...sheets.filter((s) => !ids.has(s.id)), ...valid];
+    save();
+    setActive(valid[0].id);
+  } catch {
+    alert("That file isn’t a Primpac score backup.");
+  }
+});
+
+// ---------------- Views ----------------
+function route() {
+  const view = location.hash === "#scores" ? "scores" : "board";
+  $("setup").hidden = view !== "board";
+  $("scores").hidden = view !== "scores";
+  $("brandSub").textContent = view === "scores" ? "Score Sheets" : "Question Board";
+  for (const a of document.querySelectorAll(".tabs a")) {
+    a.toggleAttribute("aria-current", a.dataset.view === view);
+    if (a.dataset.view === view) a.setAttribute("aria-current", "page");
+  }
+}
+window.addEventListener("hashchange", route);
+route();
+if (!active()) activeId = sheets[0]?.id ?? null;
+renderList();
+renderEditor();
