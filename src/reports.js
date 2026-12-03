@@ -7,6 +7,7 @@ import {
   ordinal,
   fmt,
   importFiles,
+  importLinks,
   printHeader,
   printNow,
   gradeKey,
@@ -67,10 +68,15 @@ function render() {
   root.innerHTML = `
     <aside class="sc-list">
       <div class="sc-list-head"><h2>Classes</h2></div>
-      <label class="tidy-btn upload-btn">
-        Upload teachers’ sheets
-        <input type="file" id="rcUpload" accept="application/json,.json" multiple hidden />
-      </label>
+      <div class="rc-intake">
+        <label class="mono small" for="rcLinks">Paste sheet links</label>
+        <textarea id="rcLinks" rows="3" placeholder="Paste one or more links teachers sent you. Whole WhatsApp messages are fine."></textarea>
+        <button type="button" class="tidy-btn" data-act="addLinks">Add from links</button>
+        <label class="link-btn rc-file">
+          or upload sheet files
+          <input type="file" id="rcUpload" accept="application/json,.json" multiple hidden />
+        </label>
+      </div>
       <ul class="sheet-list">${
         gs.length
           ? gs
@@ -94,8 +100,8 @@ function emptyView() {
   return `<div class="sc-empty">
     <h2>Put a class’s report cards together</h2>
     <ol class="how">
-      <li><b>Each subject teacher</b> fills a score sheet for the class in <a href="#scores">Score Sheets</a> and clicks <b>Send sheet ↗</b>. That saves a small file they can send you on WhatsApp, by email or on a flash drive.</li>
-      <li><b>You upload</b> all the files here with <b>Upload teachers’ sheets</b>. You can pick several at once.</li>
+      <li><b>Each subject teacher</b> fills a score sheet for the class in <a href="#scores">Score Sheets</a>, clicks <b>Send sheet ↗</b> and sends you the link on WhatsApp, SMS or email.</li>
+      <li><b>You open the link</b> and the sheet is added here, or paste all the links into <b>Paste sheet links</b> at once. Sheet files work too.</li>
       <li><b>Report cards appear</b> for every pupil with all subjects, totals, average and position. Print them all at once.</li>
     </ol>
   </div>`;
@@ -294,6 +300,13 @@ root.addEventListener("click", (e) => {
 
   const b = e.target.closest("[data-act]");
   if (!b) return;
+  if (b.dataset.act === "addLinks") {
+    const box = $("rcLinks");
+    importLinks(box.value).then((r) => {
+      if (r && (r.added.length || r.updated.length || r.older.length)) box.value = "";
+    });
+    return;
+  }
   const cur = current();
   if (!cur) return;
   const { g, c, st } = cur;

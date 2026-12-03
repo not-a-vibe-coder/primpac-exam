@@ -2,6 +2,7 @@
 // positions and a print layout. Everything is saved in this browser's localStorage.
 
 import { GRADES, PASS_MARK, TERMS, esc, ordinal, fmt, gradeFor, compute } from "./grading.js";
+import { sheetLink, decodeLinkData, findLinkData, hashData } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "pq.sheets";
@@ -147,9 +148,20 @@ function renderEditor() {
       <div class="sc-card-head">
         <h2>${esc(sheetTitle(s))}</h2>
         <div class="sc-card-actions">
-          <button type="button" class="mini send" data-act="send" title="Save this sheet as a file to send to the class teacher">Send sheet ↗</button>
+          <button type="button" class="mini send" data-act="send" aria-expanded="false" aria-controls="sendPanel">Send sheet ↗</button>
           <button type="button" class="mini" data-act="dup" title="A new sheet for this class with the same pupils, ready for the next subject">New subject, same pupils</button>
           <button type="button" class="mini danger" data-act="delsheet">Delete sheet</button>
+        </div>
+      </div>
+      <div class="send-panel" id="sendPanel" hidden>
+        <p><b>Send this sheet to the class teacher.</b> The link holds the whole sheet, scores included, so send it only to them. If you change any scores later, send a fresh link; the newer one replaces the old.</p>
+        <div class="send-link">
+          <input id="sendLink" readonly aria-label="Sheet link" value="Making link…" />
+          <button type="button" class="tidy-btn" data-act="copyLink">Copy link</button>
+        </div>
+        <div class="send-alt">
+          <button type="button" class="link-btn" data-act="whatsapp">Share on WhatsApp</button>
+          <button type="button" class="link-btn" data-act="saveFile">Save as a file instead</button>
         </div>
       </div>
       <div class="meta-grid">
@@ -389,6 +401,37 @@ editor.addEventListener("click", (e) => {
     save();
     setActive(sheets[0]?.id ?? null);
   } else if (act === "send") {
+    const panel = $("sendPanel");
+    panel.hidden = !panel.hidden;
+    b.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) {
+      const input = $("sendLink");
+      sheetLink(s)
+        .then((link) => {
+          input.value = link;
+          input.select();
+        })
+        .catch(() => (input.value = "This browser can’t make links. Use “Save as a file instead”."));
+    }
+  } else if (act === "copyLink") {
+    const input = $("sendLink");
+    sheetLink(s).then(async (link) => {
+      input.value = link;
+      try {
+        await navigator.clipboard.writeText(link);
+      } catch {
+        input.select();
+        document.execCommand?.("copy");
+      }
+      b.textContent = "Copied ✓";
+      setTimeout(() => (b.textContent = "Copy link"), 1800);
+    });
+  } else if (act === "whatsapp") {
+    sheetLink(s).then((link) => {
+      const text = `${sheetTitle(s)} (${s.term}, ${s.session}) score sheet: ${link}`;
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+    });
+  } else if (act === "saveFile") {
     const file = `${slug(sheetTitle(s))}-${slug(s.term)}.primpac.json`;
     download(file, JSON.stringify({ app: "primpac", version: 1, kind: "sheet", sheets: [s] }, null, 2), "application/json");
   } else if (act === "csv") {
@@ -506,29 +549,53 @@ $("exportBtn").addEventListener("click", () => {
 // Add sheets from files (a teacher's sent sheet, or a full backup). A sheet already here
 // with the same id is replaced only when the file's copy is newer.
 export async function importFiles(files) {
-  const report = { added: [], updated: [], older: [], bad: [] };
+  const incoming = [];
+  const bad = [];
   for (const file of files) {
-    let incoming;
     try {
       const data = JSON.parse(await file.text());
-      incoming = ((Array.isArray(data) ? data : data.sheets) ?? []).filter(
+      const list = ((Array.isArray(data) ? data : data.sheets) ?? []).filter(
         (x) => x && x.id && Array.isArray(x.columns) && Array.isArray(x.students),
       );
-      if (!incoming.length) throw 0;
+      if (!list.length) throw 0;
+      incoming.push(...list);
     } catch {
-      report.bad.push(file.name);
-      continue;
+      bad.push(file.name);
     }
-    for (const sh of incoming) {
-      const i = sheets.findIndex((x) => x.id === sh.id);
-      if (i < 0) {
-        sheets.push(sh);
-        report.added.push(sheetTitle(sh));
-      } else if ((sh.updated ?? 0) > (sheets[i].updated ?? 0)) {
-        sheets[i] = sh;
-        report.updated.push(sheetTitle(sh));
-      } else report.older.push(sheetTitle(sh));
+  }
+  return mergeSheets(incoming, bad);
+}
+
+// Sheets from pasted text holding one or more sheet links.
+export async function importLinks(text) {
+  const datas = findLinkData(text);
+  if (!datas.length) {
+    alert("No sheet links found. Paste the link a teacher sent you; it contains “#get=”.");
+    return null;
+  }
+  const incoming = [];
+  const bad = [];
+  for (const [i, d] of datas.entries()) {
+    try {
+      incoming.push(await decodeLinkData(d));
+    } catch {
+      bad.push(`link ${i + 1} (it may have been cut off when copied)`);
     }
+  }
+  return mergeSheets(incoming, bad);
+}
+
+function mergeSheets(incoming, bad = []) {
+  const report = { added: [], updated: [], older: [], bad };
+  for (const sh of incoming) {
+    const i = sheets.findIndex((x) => x.id === sh.id);
+    if (i < 0) {
+      sheets.push(sh);
+      report.added.push(sheetTitle(sh));
+    } else if ((sh.updated ?? 0) > (sheets[i].updated ?? 0)) {
+      sheets[i] = sh;
+      report.updated.push(sheetTitle(sh));
+    } else report.older.push(sheetTitle(sh));
   }
   if (report.added.length || report.updated.length) {
     const keep = activeId;
@@ -544,7 +611,7 @@ export async function importFiles(files) {
   if (report.added.length) lines.push(`Added: ${report.added.join(", ")}`);
   if (report.updated.length) lines.push(`Updated to the newer copy: ${report.updated.join(", ")}`);
   if (report.older.length) lines.push(`Already up to date: ${report.older.join(", ")}`);
-  if (report.bad.length) lines.push(`Not a Primpac sheet: ${report.bad.join(", ")}`);
+  if (report.bad.length) lines.push(`Couldn’t read: ${report.bad.join(", ")}`);
   alert(lines.join("\n\n") || "Nothing to add.");
   document.dispatchEvent(new CustomEvent("sheets-changed"));
   return report;
@@ -571,8 +638,23 @@ function route() {
     if (a.dataset.view === view) a.setAttribute("aria-current", "page");
   }
 }
-window.addEventListener("hashchange", route);
-route();
+// Opening a sheet link (#get=…) adds the sheet, then shows Report Cards. The long link is
+// swapped out of the address bar and history straight away.
+async function openSheetLink() {
+  const data = hashData(location.hash);
+  if (!data) return false;
+  history.replaceState(null, "", `${location.pathname}#reports`);
+  route();
+  await importLinks(`#get=${data}`);
+  return true;
+}
+
+window.addEventListener("hashchange", () => {
+  if (hashData(location.hash)) openSheetLink();
+  else route();
+});
+if (!hashData(location.hash)) route();
+else openSheetLink();
 if (!active()) activeId = sheets[0]?.id ?? null;
 renderList();
 renderEditor();

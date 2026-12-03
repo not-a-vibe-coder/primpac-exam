@@ -1098,11 +1098,6 @@ body {
 }
 
 /* ================= REPORT CARDS ================= */
-.upload-btn {
-  text-align: center;
-  padding: 11px 14px;
-  font-size: 14px;
-}
 .how {
   margin: 0;
   padding-left: 20px;
@@ -1233,6 +1228,72 @@ body {
   .paper {
     padding: 16px;
   }
+}
+
+/* Sheet links */
+.send-panel {
+  margin-bottom: 16px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #e3ecff;
+  display: grid;
+  gap: 10px;
+}
+.send-panel p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--steel-700);
+}
+.send-link {
+  display: flex;
+  gap: 8px;
+}
+.send-link input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: #fff;
+  font: 12px var(--mono);
+  color: var(--steel-600);
+}
+.send-alt {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.rc-intake {
+  display: grid;
+  gap: 8px;
+}
+.rc-intake .mono {
+  color: var(--steel-200);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+}
+.rc-intake textarea {
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: 12px/1.5 var(--mono);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--ink);
+  resize: vertical;
+}
+.rc-intake textarea:focus {
+  outline: 2px solid var(--blue-400);
+}
+.rc-file {
+  justify-self: center;
+  color: var(--blue-200);
+  font-size: 13px;
+}
+.rc-file:hover {
+  color: #fff;
 }
 
 /* ================= PRINT ================= */
