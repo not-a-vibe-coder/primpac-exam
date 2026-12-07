@@ -644,6 +644,124 @@ body {
   border-color: var(--blue-400);
   color: var(--blue-600);
 }
+
+/* ---------- Objectives / Theory switch ---------- */
+.hero-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 22px;
+}
+.mode-switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px var(--steel-700);
+}
+.mode-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 9px 18px;
+  cursor: pointer;
+  font: 600 14px var(--display);
+  color: var(--steel-200);
+  background: transparent;
+  transition: background 0.2s, color 0.2s;
+}
+.mode-switch button:hover {
+  color: #fff;
+}
+.mode-switch button[aria-checked="true"] {
+  background: #fff;
+  color: var(--blue-600);
+}
+.mode-switch button:focus-visible {
+  outline: 2px solid var(--blue-400);
+  outline-offset: 2px;
+}
+.count-marks {
+  margin: -10px 0 0;
+  opacity: 0.85;
+}
+
+/* ---------- Theory cards ---------- */
+.preview.theory {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+}
+.tcard-q {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+.marks-in {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px 0 0;
+  border-radius: 7px;
+  background: rgba(18, 38, 58, 0.06);
+  font: 500 11px var(--mono);
+  color: var(--steel-400);
+  cursor: text;
+}
+.marks-in input {
+  width: 34px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  font: 600 13px var(--mono);
+  color: var(--ink);
+  text-align: right;
+  outline: none;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.marks-in input::-webkit-inner-spin-button,
+.marks-in input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+}
+.marks-in:focus-within {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--blue-400);
+}
+.tparts li {
+  grid-template-columns: 30px minmax(0, 1fr) auto auto;
+  align-items: center;
+}
+.tparts li.sub {
+  padding-left: 26px;
+}
+.tparts li.sub b {
+  color: var(--steel-600);
+}
+.tparts .edit:empty::before {
+  content: "empty part";
+}
+.part-acts {
+  display: inline-flex;
+  gap: 3px;
+}
+.tcard-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tcard-total {
+  color: var(--blue-600);
+}
+.intro-card {
+  border-left-color: var(--steel-400);
+  background: #fff;
+}
+.intro-text {
+  white-space: pre-wrap;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
 @media (max-width: 700px) {
   .preview-head {
     grid-template-columns: 1fr;
@@ -652,7 +770,8 @@ body {
     justify-content: flex-start;
   }
   .pcard-actions,
-  .pcard-o .mini {
+  .pcard-o .mini,
+  .part-acts .mini {
     opacity: 1;
   }
 }
@@ -1774,6 +1893,102 @@ body {
   opacity: 0.5;
 }
 
+/* ---------- Theory on the stage ---------- */
+.stage-progress-q {
+  display: contents;
+}
+.intro-tag {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  color: var(--blue-400);
+}
+.clock.mmss .clock-num {
+  font-size: clamp(22px, 2.5vw, 34px);
+}
+.slide.theory {
+  gap: calc(30px * var(--s));
+}
+.slide.theory .question {
+  font-size: calc(clamp(30px, 3.6vw, 64px) * var(--s));
+  line-height: 1.18;
+  max-width: 34ch;
+  text-wrap: pretty;
+}
+.slide.intro .question {
+  font-size: calc(clamp(34px, 4.4vw, 76px) * var(--s));
+  white-space: pre-line;
+  max-width: 24ch;
+}
+.slide-marks {
+  align-self: flex-start;
+  margin: 0;
+  padding: calc(8px * var(--s)) calc(16px * var(--s));
+  border-radius: 999px;
+  background: var(--blue-500);
+  font-size: calc(clamp(14px, 1.3vw, 22px) * var(--s));
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+}
+.parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: calc(14px * var(--s));
+  max-width: 64ch;
+}
+.part {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: calc(20px * var(--s));
+  padding: calc(16px * var(--s)) calc(24px * var(--s));
+  border-radius: calc(20px * var(--s));
+  background: linear-gradient(180deg, rgba(43, 74, 102, 0.55), rgba(31, 56, 80, 0.4));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 1px rgba(106, 136, 163, 0.22);
+  font-size: calc(clamp(22px, 2.4vw, 44px) * var(--s));
+  font-weight: 500;
+  line-height: 1.25;
+  opacity: 0;
+  animation: optIn 0.5s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+.part.sub {
+  margin-left: calc(56px * var(--s));
+  font-size: calc(clamp(20px, 2.1vw, 38px) * var(--s));
+  background: rgba(31, 56, 80, 0.35);
+}
+.part-label {
+  font-family: var(--mono);
+  font-weight: 500;
+  color: var(--blue-400);
+  min-width: 2.2em;
+}
+.part.sub .part-label {
+  color: var(--steel-200);
+}
+.part-text {
+  overflow-wrap: anywhere;
+}
+.part-marks {
+  font-family: var(--mono);
+  font-size: 0.55em;
+  white-space: nowrap;
+  color: var(--steel-200);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+.intro-hint {
+  margin: 0;
+  color: var(--steel-400);
+  font-size: clamp(14px, 1.3vw, 20px);
+  letter-spacing: 0.08em;
+}
+
 /* ---------- Small screens ---------- */
 @media (max-width: 900px) {
   .hero {
@@ -1795,6 +2010,12 @@ body {
   .options {
     grid-template-columns: 1fr;
   }
+  .part {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .part-marks {
+    grid-column: 2;
+  }
   .stage-brand {
     display: none;
   }
@@ -1810,6 +2031,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .slide.enter,
   .opt,
+  .part,
   .clock.low .clock-num {
     animation: none;
     opacity: 1;

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Primpac Question Board</title>
-    <meta name="description" content="Paste objective questions and project them one at a time with a 40-second timer." />
+    <meta name="description" content="Paste objective or theory questions and project them one at a time with a timer." />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -30,9 +30,15 @@
     <!-- ================= QUESTION BOARD ================= -->
     <main id="setup" class="setup">
       <section class="hero">
-        <h1>Paste the paper.<br /><em>Let the board run it.</em></h1>
-        <p>
-          Objective questions only. Each one goes up in big type for the whole class, with a countdown,
+        <div class="hero-main">
+          <div class="mode-switch" role="radiogroup" aria-label="Kind of questions" id="modeSwitch">
+            <button type="button" role="radio" data-mode="obj">Objectives</button>
+            <button type="button" role="radio" data-mode="theory">Theory</button>
+          </div>
+          <h1 id="heroTitle">Paste the paper.<br /><em>Let the board run it.</em></h1>
+        </div>
+        <p id="heroLede">
+          Objective questions. Each one goes up in big type for the whole class, with a countdown,
           then moves on by itself.
         </p>
       </section>
@@ -40,7 +46,7 @@
       <section class="workspace">
         <div class="sheet">
           <div class="sheet-head">
-            <label for="input" class="mono">Exam questions</label>
+            <label for="input" class="mono" id="inputLabel">Objective questions</label>
             <div class="sheet-tools">
               <button type="button" class="tidy-btn" id="tidyBtn" disabled>Tidy up</button>
               <button type="button" class="link-btn" id="undoBtn" hidden>Undo tidy</button>
@@ -60,10 +66,7 @@ D. Ibadan
 2. Which of these is a prime number?
 A) 4   B) 9   C) 7   D) 12"
           ></textarea>
-          <p class="hint mono">
-            Paste straight from Word, PDF or WhatsApp. Numbers are optional, options can sit on one
-            line, and “Ans: B” lines are hidden. Press <b>Tidy up</b> to rewrite it all neatly numbered.
-          </p>
+          <p class="hint mono" id="hint"></p>
         </div>
 
         <aside class="launch">
@@ -71,15 +74,11 @@ A) 4   B) 9   C) 7   D) 12"
             <span id="count" class="count-num">0</span>
             <span class="count-label">questions<br />ready</span>
           </div>
+          <p class="count-marks mono small" id="countMarks" hidden></p>
 
           <div class="timer-pick">
-            <span class="mono small">Seconds per question</span>
-            <div class="chips" role="radiogroup" aria-label="Seconds per question" id="chips">
-              <button type="button" role="radio" data-sec="20">20</button>
-              <button type="button" role="radio" data-sec="30">30</button>
-              <button type="button" role="radio" data-sec="40">40</button>
-              <button type="button" role="radio" data-sec="60">60</button>
-            </div>
+            <span class="mono small" id="timerLabel">Seconds per question</span>
+            <div class="chips" role="radiogroup" aria-labelledby="timerLabel" id="chips"></div>
           </div>
 
           <label class="toggle">
@@ -167,11 +166,14 @@ A) 4   B) 9   C) 7   D) 12"
     <!-- ================= STAGE ================= -->
     <section id="stage" class="stage" hidden aria-live="polite">
       <div class="stage-top">
-        <div class="stage-brand mono">Primpac · Objectives</div>
+        <div class="stage-brand mono" id="stageBrand">Primpac · Objectives</div>
         <div class="stage-progress">
-          <span class="mono">Question</span>
-          <span id="qNum" class="q-num">1</span>
-          <span class="mono">of <span id="qTotal">1</span></span>
+          <span class="stage-progress-q" id="progressQ">
+            <span class="mono">Question</span>
+            <span id="qNum" class="q-num">1</span>
+            <span class="mono">of <span id="qTotal">1</span></span>
+          </span>
+          <span class="mono intro-tag" id="progressIntro" hidden>Instructions</span>
         </div>
         <div class="clock" id="clock">
           <svg viewBox="0 0 120 120" aria-hidden="true">
@@ -184,12 +186,15 @@ A) 4   B) 9   C) 7   D) 12"
 
       <div class="slide-area">
         <article class="slide" id="slide">
+          <p class="slide-marks mono" id="slideMarks" hidden></p>
           <h2 class="question" id="question"></h2>
           <ul class="options" id="options"></ul>
+          <ol class="parts" id="parts" hidden></ol>
+          <p class="intro-hint mono" id="introHint" hidden>Press → to show question 1</p>
         </article>
 
         <div class="finish" id="finish" hidden>
-          <span class="mono">End of objectives</span>
+          <span class="mono" id="finishLabel">End of objectives</span>
           <h2>That’s all <span id="finishCount">0</span> questions.</h2>
           <div class="finish-actions">
             <div class="glass-button-wrap">
