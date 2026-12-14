@@ -73,7 +73,7 @@ function renderStart() {
       <ul class="ph-tips mono small">
         <li>Lay the sheet flat, in good light, with no shadow across it.</li>
         <li>Fill the frame with the names and scores.</li>
-        <li>Each photo takes about half a minute to read.</li>
+        <li>Each photo takes up to a minute to read.</li>
       </ul>
     </div>`;
 }
@@ -266,7 +266,7 @@ function renderReview() {
                   : "Every row with a total on the paper adds up. "
               }${unclear ? `${unclear} marked “hard to read”: check those too. ` : ""}Check the names, then save.</p>`
             : reading
-              ? `<p class="ph-summary">Reading the photo. This usually takes 20 to 40 seconds…</p>`
+              ? `<p class="ph-summary">Reading the photo. This usually takes under a minute…</p>`
               : `<p class="ph-summary">Nothing to check yet.</p>`
         }
         ${drafts.map(draftHTML).join("")}
