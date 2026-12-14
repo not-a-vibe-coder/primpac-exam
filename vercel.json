@@ -1,5 +1,8 @@
 {
   "buildCommand": "bun run build",
   "installCommand": "bun install",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "functions": {
+    "api/read-sheet.js": { "maxDuration": 120 }
+  }
 }

@@ -3,6 +3,7 @@
 
 import { GRADES, PASS_MARK, TERMS, esc, ordinal, fmt, gradeFor, compute } from "./grading.js";
 import { sheetLink, decodeLinkData, findLinkData, hashData } from "./share.js";
+import { parseRapid } from "./intake.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "pq.sheets";
@@ -67,6 +68,20 @@ function save() {
   renderList();
 }
 export const getSheets = () => sheets;
+export const getActive = () => active();
+export { newSheet, uid, currentSession };
+
+// Sheets filled from a photo: new ones are added, changed ones are already updated in place.
+export function saveFromIntake(created, openId) {
+  sheets.push(...created);
+  try {
+    localStorage.setItem(KEY, JSON.stringify(sheets));
+  } catch {
+    alert("This browser couldn't save the sheets. Download a backup so nothing is lost.");
+  }
+  document.dispatchEvent(new CustomEvent("sheets-changed"));
+  setActive(openId ?? activeId);
+}
 export { compute, sheetTitle, esc, ordinal, fmt, download, slug, gradeFor, GRADES, PASS_MARK, TERMS };
 const active = () => sheets.find((s) => s.id === activeId) ?? null;
 function setActive(id) {
@@ -127,7 +142,11 @@ function renderEditor() {
     editor.innerHTML = `<div class="sc-empty">
       <h2>Start a score sheet</h2>
       <p>Make one sheet for each class and subject, e.g. <b>Primary 4 · Mathematics</b>. Add the pupils’ names once and type in their test and exam scores as they come.</p>
-      <button type="button" class="tidy-btn" data-act="new">+ New sheet</button>
+      <p>Results already on paper? <b>Read a paper sheet</b> makes the sheets from a photo.</p>
+      <div class="sc-empty-btns">
+        <button type="button" class="tidy-btn" data-act="new">+ New sheet</button>
+        <button type="button" class="tidy-btn" data-act="photo">Read a paper sheet</button>
+      </div>
     </div>`;
     return;
   }
@@ -208,6 +227,22 @@ function renderEditor() {
           <textarea id="bulkNames" rows="6" placeholder="One name per line&#10;Adaeze Okafor&#10;Tunde Bello&#10;…"></textarea>
           <button type="button" class="tidy-btn" data-act="bulk">Add these names</button>
         </details>
+        ${
+          s.students.length
+            ? `<details class="bulk rapid" id="rapid">
+          <summary class="add-opt">Type scores fast</summary>
+          <p class="rapid-how">One line per pupil, in the order of the list: <b>${s.columns.map((c) => esc(c.name)).join(" ")}</b>, with spaces between. Add the total from the paper at the end and it’s checked for you. Type <b>-</b> for a missing score.</p>
+          <label class="field compact rapid-start"><span class="mono small">Start from</span>
+            <select id="rapidStart">${s.students.map((st, i) => `<option value="${i}">${i + 1}. ${esc(st.name || "(no name)")}</option>`).join("")}</select>
+          </label>
+          <div class="rapid-grid">
+            <textarea id="rapidBox" rows="8" spellcheck="false" placeholder="${s.columns.map((c) => Math.round(c.max * 0.6)).join(" ")}\n${s.columns.map((c) => Math.round(c.max * 0.7)).join(" ")} ${s.columns.reduce((a, c) => a + Math.round(c.max * 0.7), 0)}"></textarea>
+            <ol class="rapid-preview" id="rapidPreview"></ol>
+          </div>
+          <button type="button" class="tidy-btn" data-act="rapid">Fill in these scores</button>
+        </details>`
+            : ""
+        }
       </div>
       <p class="mono small table-hint">Enter moves down the column, so you can type one test for the whole class in one go.</p>
     </div>
@@ -284,6 +319,7 @@ editor.addEventListener("input", (e) => {
   const s = active();
   if (!s) return;
   const t = e.target;
+  if (t.id === "rapidBox") return renderRapid();
 
   if (t.dataset.meta) {
     s[t.dataset.meta] = t.value;
@@ -323,8 +359,38 @@ editor.addEventListener("input", (e) => {
 
 // Column name/max edits rebuild the table headers once the field is left.
 editor.addEventListener("change", (e) => {
+  if (e.target.id === "rapidStart") return renderRapid();
   if (e.target.closest("[data-col]")) renderEditor();
 });
+
+// ---------------- Type scores fast ----------------
+function rapidRows() {
+  const s = active();
+  const start = Number($("rapidStart")?.value ?? 0);
+  const lines = parseRapid($("rapidBox")?.value ?? "", s.columns.length);
+  return lines.map((l, i) => {
+    const st = s.students[start + i];
+    const problems = [...l.problems];
+    l.scores.forEach((v, j) => {
+      if (v != null && (v < 0 || v > s.columns[j].max)) problems.push(`${s.columns[j].name} is out of ${s.columns[j].max}`);
+    });
+    if (!st) problems.push("no pupil left on the list for this line");
+    return { ...l, st, problems };
+  });
+}
+
+function renderRapid() {
+  const out = $("rapidPreview");
+  if (!out) return;
+  const rows = rapidRows();
+  out.innerHTML = rows
+    .map(
+      (r) => `<li class="${r.problems.length ? "bad" : ""}"><span>${esc(r.st?.name || "–")}</span><b>${r.scores
+        .map((v) => (v == null ? "–" : v))
+        .join(" · ")}</b>${r.problems.length ? `<em>${esc(r.problems.join("; "))}</em>` : ""}</li>`,
+    )
+    .join("");
+}
 
 editor.addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
@@ -368,6 +434,23 @@ editor.addEventListener("click", (e) => {
     s.students = s.students.filter((x) => x.id !== id);
     save();
     renderEditor();
+  } else if (act === "rapid") {
+    const rows = rapidRows();
+    if (!rows.length) return $("rapidBox").focus();
+    const bad = rows.filter((r) => r.problems.length).length;
+    if (bad && !confirm(`${bad} line${bad === 1 ? " has" : "s have"} a problem (marked in orange). Fill in the scores anyway?`)) return;
+    let n = 0;
+    for (const r of rows) {
+      if (!r.st) continue;
+      r.scores.forEach((v, j) => {
+        if (j < r.given) r.st.scores[s.columns[j].id] = v; // "-" clears; scores not typed are left alone
+      });
+      n++;
+    }
+    save();
+    renderEditor();
+    const msg = editor.querySelector(".table-hint");
+    if (msg) msg.textContent = `Filled in scores for ${n} pupil${n === 1 ? "" : "s"}. Check them against the paper.`;
   } else if (act === "bulk") {
     const names = $("bulkNames")
       .value.split("\n")

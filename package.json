@@ -5,5 +5,8 @@
   "scripts": {
     "dev": "bun --port 5173 ./index.html",
     "build": "bun build ./index.html --outdir dist --minify"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
   }
 }
