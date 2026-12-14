@@ -77,3 +77,24 @@ export function findLinkData(text) {
 }
 
 export const hashData = (hash) => (hash.startsWith(`#${PREFIX}`) ? hash.slice(1 + PREFIX.length) : null);
+
+// ---------------- Result links (one pupil's report card) ----------------
+// The finished report card's data, compressed after "#r=", for sending to a parent.
+const RESULT = "r=";
+
+export async function resultLink(data, base = location.origin + location.pathname) {
+  const bytes = new TextEncoder().encode(JSON.stringify(data));
+  const packed = await pipe(bytes, new CompressionStream("deflate-raw"));
+  return `${base}#${RESULT}${VERSION}.${toB64url(packed)}`;
+}
+
+export async function decodeResult(data) {
+  const [ver, body] = data.split(".");
+  if (ver !== VERSION || !body) throw new Error("unknown link version");
+  const bytes = await pipe(fromB64url(body), new DecompressionStream("deflate-raw"));
+  const d = JSON.parse(new TextDecoder().decode(bytes));
+  if (!d.name || !Array.isArray(d.rows)) throw new Error("bad result");
+  return d;
+}
+
+export const resultHash = (hash) => (hash.startsWith(`#${RESULT}`) ? hash.slice(1 + RESULT.length) : null);

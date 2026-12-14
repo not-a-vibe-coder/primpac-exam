@@ -15,6 +15,7 @@ import {
   download,
 } from "./scores.js";
 import { groups as groupSheets, compile, autoComment } from "./compile.js";
+import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard } from "./report-card.js";
 
 const groups = () => groupSheets(getSheets());
 
@@ -172,6 +173,7 @@ function groupView(g) {
       <div class="print-row">
         <button type="button" class="link-btn" data-act="csv">Broadsheet as spreadsheet (CSV)</button>
         <button type="button" class="link-btn" data-act="printBroadsheet">Print broadsheet</button>
+        <button type="button" class="link-btn" data-act="allLinks" ${c.ranked ? "" : "disabled"}>Copy all result links</button>
         <div class="glass-button-wrap print-btn">
           <button type="button" class="glass-button" data-act="printAll" ${c.ranked ? "" : "disabled"}>
             <span class="glass-button-text">Print all ${c.ranked} report cards</span>
@@ -193,8 +195,15 @@ function pupilPanel(g, c, st) {
       <div class="sc-card-actions">
         <button type="button" class="mini" data-act="prevPupil" aria-label="Previous pupil">← Prev</button>
         <button type="button" class="mini" data-act="nextPupil" aria-label="Next pupil">Next →</button>
-        <button type="button" class="mini send" data-act="printOne">Print this report</button>
       </div>
+    </div>
+    <div class="rc-share">
+      <span class="mono small">Send ${esc(p.name.split(" ")[0])}’s result</span>
+      <button type="button" class="tidy-btn" data-act="copyResult">Copy link</button>
+      <button type="button" class="link-btn" data-act="waResult">WhatsApp</button>
+      <button type="button" class="link-btn" data-act="imgResult">Save as image</button>
+      <button type="button" class="link-btn" data-act="printOne">Print</button>
+      <p class="mono small rc-share-note">The link opens this report card on any phone, with no app or login. Anyone with the link can see it, so send it only to the parent.</p>
     </div>
     <div class="meta-grid rc-comments">
       <label class="field"><span class="mono small">Class teacher’s comment</span>
@@ -206,49 +215,7 @@ function pupilPanel(g, c, st) {
   </div>`;
 }
 
-function reportHTML(g, c, st, p) {
-  const cols = c.columns;
-  const teacherComment = st.teacherComments[p.key] ?? autoComment(p.average);
-  const headComment = st.headComments[p.key] ?? "";
-  return `<article class="p-report">
-    ${printHeader(g.school, `${esc(g.term)} Report Sheet · ${esc(g.session)} Session`)}
-    <table class="p-meta">
-      <tr><th>Name</th><td colspan="3"><b>${esc(p.name)}</b></td><th>Class</th><td>${esc(g.className)}</td></tr>
-      <tr><th>Position</th><td><b>${p.position ? `${ordinal(p.position)} of ${c.ranked}` : "–"}</b></td>
-          <th>Average</th><td><b>${p.average == null ? "–" : `${fmt(p.average)}%`}</b></td>
-          <th>Grade</th><td><b>${p.grade || "–"}</b></td></tr>
-      <tr><th>Total marks</th><td>${p.taken ? `${fmt(p.total)} of ${p.max}` : "–"}</td>
-          <th>Class average</th><td>${c.classAverage == null ? "–" : `${fmt(c.classAverage)}%`}</td>
-          <th>Subjects</th><td>${p.taken}</td></tr>
-    </table>
-    <table class="p-table">
-      <thead><tr>
-        <th class="l">Subject</th>
-        ${cols.map((col) => `<th>${esc(col.name)}</th>`).join("")}
-        <th>Total</th><th>Grade</th><th>Subject<br />position</th><th class="l">Remark</th>
-      </tr></thead>
-      <tbody>${p.results
-        .map((r) => {
-          if (!r.scored) return `<tr><td class="l">${esc(r.subject)}</td><td colspan="${cols.length + 4}" class="l muted">No score recorded</td></tr>`;
-          return `<tr>
-            <td class="l"><b>${esc(r.subject)}</b></td>
-            ${r.cells.map((v) => `<td>${v === undefined ? "" : (v ?? "")}</td>`).join("")}
-            <td><b>${fmt(r.row.total)}</b>${r.maxTotal !== 100 ? `<small>/${r.maxTotal}</small>` : ""}</td>
-            <td>${r.row.grade}</td>
-            <td>${r.row.position ? ordinal(r.row.position) : ""}</td>
-            <td class="l">${r.row.remark}</td>
-          </tr>`;
-        })
-        .join("")}</tbody>
-    </table>
-    ${gradeKey()}
-    <div class="p-comments">
-      <div><span class="p-label">Class teacher’s comment</span><p class="p-line">${esc(teacherComment)}</p><div class="p-sigline">Signature &amp; date</div></div>
-      <div><span class="p-label">Head teacher’s comment${st.headTeacher ? ` (${esc(st.headTeacher)})` : ""}</span><p class="p-line">${esc(headComment)}</p><div class="p-sigline">Signature, stamp &amp; date</div></div>
-    </div>
-    ${st.nextTerm ? `<p class="p-next"><b>Next term begins:</b> ${esc(st.nextTerm)}</p>` : `<p class="p-next"><b>Next term begins:</b> ____________________</p>`}
-  </article>`;
-}
+const reportHTML = (g, c, st, p) => cardHTML(snapshot(g, c, st, p));
 
 function broadsheetHTML(g, c) {
   return `<article class="p-broadsheet">
@@ -324,8 +291,43 @@ root.addEventListener("click", (e) => {
     $("rcPupil")?.scrollIntoView({ block: "start" });
   } else if (act === "printOne") {
     const p = c.pupils.find((x) => x.key === selPupil);
-    $("printArea").innerHTML = reportHTML(g, c, st, p);
-    printNow(`${p.name} - ${g.className} ${g.term} report`);
+    printCard(snapshot(g, c, st, p));
+  } else if (act === "copyResult" || act === "waResult" || act === "imgResult") {
+    const p = c.pupils.find((x) => x.key === selPupil);
+    const d = snapshot(g, c, st, p);
+    if (act === "imgResult") {
+      const label = b.textContent;
+      b.textContent = "Making image…";
+      b.disabled = true;
+      saveImage(d)
+        .catch(() => alert("This browser couldn’t make the image. Use Print and choose “Save as PDF” instead."))
+        .finally(() => {
+          b.textContent = label;
+          b.disabled = false;
+        });
+      return;
+    }
+    // Open WhatsApp straight away (before any await) so phones don't block the new tab.
+    const wa = act === "waResult" ? window.open("", "_blank") : null;
+    linkFor(d).then(async (link) => {
+      if (wa) {
+        wa.location.href = `https://wa.me/?text=${encodeURIComponent(whatsappText(d, link))}`;
+        return;
+      }
+      await copyText(link);
+      b.textContent = "Copied ✓";
+      setTimeout(() => (b.textContent = "Copy link"), 1800);
+    });
+  } else if (act === "allLinks") {
+    const label = b.textContent;
+    b.textContent = "Making links…";
+    Promise.all(
+      c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(g, c, st, p))}`),
+    ).then(async (lines) => {
+      await copyText(lines.join("\n\n"));
+      b.textContent = `Copied ${lines.length} links ✓`;
+      setTimeout(() => (b.textContent = label), 2200);
+    });
   } else if (act === "printAll") {
     $("printArea").innerHTML = c.pupils
       .filter((p) => p.taken)
@@ -369,6 +371,18 @@ root.addEventListener("input", (e) => {
     refreshPaper(cur);
   }
 });
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const t = Object.assign(document.createElement("textarea"), { value: text });
+    document.body.append(t);
+    t.select();
+    document.execCommand?.("copy");
+    t.remove();
+  }
+}
 
 // Re-draw only the report preview so the field being typed in keeps focus.
 function refreshPaper({ g, c, st }) {

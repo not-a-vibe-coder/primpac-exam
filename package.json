@@ -3,7 +3,10 @@
   "private": true,
   "scripts": {
     "dev": "bun --port 5173 ./index.html",
-    "build": "bun build ./index.html --outdir dist --minify"
+    "build": "bun build ./index.html --outdir dist --minify --splitting"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "html2canvas": "1.4.1"
+  }
 }
