@@ -1,20 +1,23 @@
-// Vercel function: reads a photo of a handwritten score sheet with Claude and returns the
-// classes, columns, pupils and scores it finds, for the teacher to check before saving.
+// Vercel function: reads a photo of a handwritten score sheet with Google's Gemini API
+// (free tier) and returns the classes, columns, pupils and scores it finds, for the
+// teacher to check before saving.
 //
-// Needs ANTHROPIC_API_KEY in the Vercel project's environment variables.
-// Optional PRIMPAC_CODE: when set, callers must send the same code, so strangers who find
-// the site can't run up the bill.
+// Needs GEMINI_API_KEY (free from aistudio.google.com) in the Vercel project's
+// environment variables. Optional:
+//   GEMINI_MODEL  - another model ID if the default stops being free.
+//   PRIMPAC_CODE  - when set, callers must send the same code, so strangers who find
+//                   the site can't use up the school's daily allowance.
 
-import Anthropic from "@anthropic-ai/sdk";
-
+const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const API_REVISION = "2026-05-20";
+const DEFAULT_MODEL = "gemini-3.8-flash";
 const MAX_IMAGE_CHARS = 7_000_000; // base64 length; the page shrinks photos well below this
-const TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const nullable = (type) => ({ anyOf: [{ type }, { type: "null" }] });
 
 const SCHEMA = {
   type: "object",
-  additionalProperties: false,
   required: ["blocks"],
   properties: {
     blocks: {
@@ -22,7 +25,6 @@ const SCHEMA = {
       description: "One entry per class table on the page, top to bottom.",
       items: {
         type: "object",
-        additionalProperties: false,
         required: ["className", "subject", "columns", "rows", "note"],
         properties: {
           className: { type: "string", description: "e.g. JSS 1. Empty string if not written." },
@@ -32,7 +34,6 @@ const SCHEMA = {
             description: "Score columns only, left to right. Never the Total column.",
             items: {
               type: "object",
-              additionalProperties: false,
               required: ["name", "max"],
               properties: {
                 name: { type: "string" },
@@ -44,7 +45,6 @@ const SCHEMA = {
             type: "array",
             items: {
               type: "object",
-              additionalProperties: false,
               required: ["name", "scores", "writtenTotal", "unclear"],
               properties: {
                 name: { type: "string" },
@@ -79,7 +79,9 @@ Subject: a subject written once at the top (e.g. "MATHS") applies to every table
 
 Names: write them as the teacher spelled them, in Title Case, without the row number. If a list of known pupils is given for the class and a name is clearly the same pupil, use the known spelling instead. Class names: if a known class matches (e.g. "Jss 1" and "JSS 1"), use the known class name.
 
-Scores: copy the digits you see; never correct or invent them. Keep the row's scores in line with its name even if the handwriting drifts. If a cell is blank, use null. Set unclear to true when you had to guess a digit or a name.`;
+Scores: copy the digits you see; never correct or invent them. Keep the row's scores in line with its name even if the handwriting drifts. If a cell is blank, use null. Set unclear to true when you had to guess a digit or a name.
+
+Reply with JSON only, matching the schema.`;
 
 function knownText(known) {
   if (!Array.isArray(known) || !known.length) return "";
@@ -91,13 +93,29 @@ function knownText(known) {
 
 const json = (status, body) => Response.json(body, { status });
 
+// The model's text: every text block of every model_output step.
+const outputText = (data) =>
+  (data?.steps ?? [])
+    .filter((s) => s.type === "model_output")
+    .flatMap((s) => s.content ?? [])
+    .filter((c) => c.type === "text" && typeof c.text === "string")
+    .map((c) => c.text)
+    .join("");
+
+// Tolerates a reply wrapped in ```json fences.
+function parseReply(text) {
+  const t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  return JSON.parse(t);
+}
+
 export async function POST(request) {
   const code = process.env.PRIMPAC_CODE;
   if (code && request.headers.get("x-primpac-code") !== code) {
     return json(401, { error: "code", message: "Enter the school's photo-reading code to use this." });
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
-    return json(503, { error: "setup", message: "Photo reading isn't set up yet: add ANTHROPIC_API_KEY in Vercel." });
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    return json(503, { error: "setup", message: "Photo reading isn't set up yet: add GEMINI_API_KEY in Vercel." });
   }
 
   let body;
@@ -115,52 +133,49 @@ export async function POST(request) {
     .filter(Boolean)
     .join("\n\n");
 
-  const client = new Anthropic();
+  let res;
   try {
-    const response = await client.beta.messages.create({
-      model: "claude-opus-5-5",
-      max_tokens: 16000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      system: SYSTEM,
-      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
-            { type: "text", text: `${hint ? hint + "\n\n" : ""}Transcribe every class table on this score sheet.` },
-          ],
-        },
-      ],
+    res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": key, "Api-Revision": API_REVISION },
+      body: JSON.stringify({
+        model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
+        store: false, // nothing kept on Google's side for later retrieval
+        system_instruction: SYSTEM,
+        input: [
+          { type: "image", data: image, mime_type: mediaType },
+          { type: "text", text: `${hint ? hint + "\n\n" : ""}Transcribe every class table on this score sheet.` },
+        ],
+        response_format: { type: "text", mime_type: "application/json", schema: SCHEMA },
+        generation_config: { thinking_level: "medium", max_output_tokens: 16000 },
+      }),
     });
-
-    if (response.stop_reason === "refusal") {
-      return json(422, { error: "refused", message: "This photo couldn't be read. Try a clearer photo of the score sheet." });
-    }
-    if (response.stop_reason === "max_tokens") {
-      return json(422, { error: "long", message: "That page has too much on it. Photograph half of it at a time." });
-    }
-    const text = response.content.find((b) => b.type === "text")?.text ?? "";
-    const data = JSON.parse(text);
-    return json(200, { blocks: Array.isArray(data.blocks) ? data.blocks : [] });
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) {
-      return json(503, { error: "setup", message: "The AI key in Vercel isn't working. Check ANTHROPIC_API_KEY." });
-    }
-    if (err instanceof Anthropic.RateLimitError) {
-      return json(429, { error: "busy", message: "Too many photos at once. Wait a minute and try again." });
-    }
-    if (err instanceof Anthropic.BadRequestError) {
-      return json(400, { error: "bad", message: "The photo couldn't be read. Try a clearer or smaller photo." });
-    }
-    if (err instanceof Anthropic.APIError) {
-      return json(502, { error: "ai", message: "The reader is having trouble right now. Try again shortly." });
-    }
-    if (err instanceof SyntaxError) {
-      return json(502, { error: "ai", message: "The reader gave an unreadable answer. Try again." });
-    }
     console.error(err);
-    return json(500, { error: "server", message: "Something went wrong reading the photo." });
+    return json(502, { error: "ai", message: "Couldn't reach the reader. Try again shortly." });
+  }
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    console.error(res.status, JSON.stringify(data?.error ?? data).slice(0, 500));
+    if (res.status === 429)
+      return json(429, { error: "busy", message: "The free daily allowance for photo reading is used up, or too many photos went at once. Wait a minute (or until tomorrow) and try again." });
+    if (res.status === 401 || res.status === 403)
+      return json(503, { error: "setup", message: "The Gemini key in Vercel isn't working. Check GEMINI_API_KEY." });
+    if (res.status === 400 || res.status === 413)
+      return json(400, { error: "bad", message: "The photo couldn't be read. Try a clearer or smaller photo." });
+    return json(502, { error: "ai", message: "The reader is having trouble right now. Try again shortly." });
+  }
+
+  if (data?.status === "incomplete")
+    return json(422, { error: "long", message: "That page has too much on it. Photograph half of it at a time." });
+  if (data?.status && data.status !== "completed")
+    return json(422, { error: "failed", message: "This photo couldn't be read. Try a clearer photo of the score sheet." });
+
+  try {
+    const parsed = parseReply(outputText(data));
+    return json(200, { blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [] });
+  } catch {
+    return json(502, { error: "ai", message: "The reader gave an unreadable answer. Try again." });
   }
 }
