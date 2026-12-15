@@ -126,7 +126,7 @@ export function blocksToDrafts(blocks, sheets, { term, session, subject = "" }) 
       return {
         include: true,
         className,
-        subject: (subject || b.subject || "").trim(),
+        subject: (b.subject || subject || "").trim(), // the paper first; the typed subject fills gaps
         columns,
         note: b.note || "",
         rows: b.rows.map((r) => {
@@ -219,4 +219,37 @@ export function parseRapid(text, columnCount) {
       if (!check.ok) problems.push(`adds to ${check.sum}, paper says ${total}`);
       return { line, scores, total, given: Math.min(nums.length, columnCount), problems };
     });
+}
+
+// Tables already read in this batch, shaped like sheets, so the next photo's names are
+// matched against them too (Maths and English for JSS 1 read in one go agree on spellings).
+export function draftSheets(drafts, term, session) {
+  return drafts
+    .filter((d) => d.include && d.className.trim())
+    .map((d) => ({
+      className: d.className,
+      subject: d.subject,
+      term,
+      session,
+      updated: 0,
+      students: d.rows.filter((r) => r.name.trim()).map((r) => ({ name: r.name })),
+    }));
+}
+
+// Pupils in one class who are probably the same child spelt two ways: the names are alike
+// and they never have a score in the same subject. Each pair is [keep, other], keeping the
+// spelling with more subjects.
+export function likelySame(pupils) {
+  const pairs = [];
+  const used = new Set();
+  for (const [i, a] of pupils.entries())
+    for (const b of pupils.slice(i + 1)) {
+      if (used.has(a.key) || used.has(b.key) || !nameSimilarity(a.name, b.name)) continue;
+      const overlap = a.results.some((r, j) => r.scored && b.results[j]?.scored);
+      if (overlap) continue;
+      const pair = a.taken >= b.taken ? [a, b] : [b, a];
+      pairs.push(pair);
+      used.add(a.key).add(b.key);
+    }
+  return pairs;
 }

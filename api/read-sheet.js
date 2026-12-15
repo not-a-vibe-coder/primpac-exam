@@ -129,7 +129,7 @@ export async function POST(request) {
     return json(400, { error: "bad", message: "That photo couldn't be used. Try a JPEG or PNG under 5 MB." });
   }
 
-  const hint = [knownText(known), subject ? `The teacher says this sheet is for: ${String(subject).slice(0, 60)}.` : ""]
+  const hint = [knownText(known), subject ? `If no subject is written on this page, it is: ${String(subject).slice(0, 60)}.` : ""]
     .filter(Boolean)
     .join("\n\n");
 

@@ -82,6 +82,16 @@ export function saveFromIntake(created, openId) {
   document.dispatchEvent(new CustomEvent("sheets-changed"));
   setActive(openId ?? activeId);
 }
+// Sheets changed elsewhere (e.g. two spellings of a pupil merged in Report Cards).
+export function sheetsEdited() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(sheets));
+  } catch {
+    alert("This browser couldn't save the sheets. Download a backup so nothing is lost.");
+  }
+  renderList();
+  document.dispatchEvent(new CustomEvent("sheets-changed"));
+}
 export { compute, sheetTitle, esc, ordinal, fmt, download, slug, gradeFor, GRADES, PASS_MARK, TERMS };
 const active = () => sheets.find((s) => s.id === activeId) ?? null;
 function setActive(id) {

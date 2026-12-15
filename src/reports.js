@@ -13,11 +13,19 @@ import {
   gradeKey,
   slug,
   download,
+  sheetsEdited,
 } from "./scores.js";
+import { nameKey } from "./compile.js";
+import { likelySame } from "./intake.js";
 import { groups as groupSheets, compile, autoComment } from "./compile.js";
 import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard } from "./report-card.js";
 
 const groups = () => groupSheets(getSheets());
+const SCHOOL = "school";
+// "JSS 1" and "SSS 2A" sort as people expect.
+const byClass = (a, b) => a.className.localeCompare(b.className, undefined, { numeric: true, sensitivity: "base" });
+// JSS, SSS, Primary…: classes in one section usually take the same subjects.
+const section = (className) => className.trim().toLowerCase().match(/^[a-z .]*/)[0].replace(/[^a-z]/g, "") || "other";
 
 const $ = (id) => document.getElementById(id);
 const root = $("reportsRoot");
@@ -63,8 +71,9 @@ const d = (v) => (v == null ? "–" : fmt(v));
 
 function render() {
   const gs = groups();
-  if (!gs.some((g) => g.key === selKey)) selKey = gs[0]?.key ?? null;
+  if (selKey !== SCHOOL || gs.length < 2) if (!gs.some((g) => g.key === selKey)) selKey = gs.length > 1 ? SCHOOL : (gs[0]?.key ?? null);
   const group = gs.find((g) => g.key === selKey);
+  const school = selKey === SCHOOL;
 
   root.innerHTML = `
     <aside class="sc-list">
@@ -79,8 +88,15 @@ function render() {
         </label>
       </div>
       <ul class="sheet-list">${
+        gs.length > 1
+          ? `<li><button type="button" class="sheet-item school${school ? " on" : ""}" data-group="${SCHOOL}">
+              <span class="sheet-item-title">Whole school</span>
+              <span class="mono small">${gs.length} classes · every pupil’s result</span>
+            </button></li>`
+          : ""
+      }${
         gs.length
-          ? gs
+          ? [...gs].sort(byClass)
               .map(
                 (g) => `<li><button type="button" class="sheet-item${g.key === selKey ? " on" : ""}" data-group="${esc(g.key)}">
                   <span class="sheet-item-title">${esc(g.className)}</span>
@@ -94,7 +110,134 @@ function render() {
         <p class="mono small">Sheets are grouped by class, term and session, so make sure every teacher types the class the same way (e.g. “Primary 4A”).</p>
       </div>
     </aside>
-    <div class="sc-editor">${group ? groupView(group) : emptyView()}</div>`;
+    <div class="sc-editor">${school ? schoolView(gs) : group ? groupView(group) : emptyView()}</div>`;
+}
+
+// ---------------- Whole school ----------------
+let schoolTerm = null; // "term|session" shown on the whole-school page
+
+function schoolData(gs) {
+  const terms = [...new Map(gs.map((g) => [`${g.term}|${(g.session || "").trim()}`, g])).keys()];
+  if (!terms.includes(schoolTerm)) schoolTerm = terms[0];
+  const classes = gs
+    .filter((g) => `${g.term}|${(g.session || "").trim()}` === schoolTerm)
+    .sort(byClass)
+    .map((g) => ({ g, c: compile(g), st: groupSettings(g.key) }));
+  // Subjects other classes in the same section have, that this class doesn't yet.
+  const bySection = new Map();
+  for (const x of classes) {
+    const k = section(x.g.className);
+    if (!bySection.has(k)) bySection.set(k, new Map());
+    for (const sub of x.c.subjects) bySection.get(k).set(sub.name.trim().toLowerCase(), sub.name);
+  }
+  for (const x of classes) {
+    const have = new Set(x.c.subjects.map((sub) => sub.name.trim().toLowerCase()));
+    x.notYet = [...bySection.get(section(x.g.className))].filter(([k]) => !have.has(k)).map(([, n]) => n);
+    x.same = likelySame(x.c.pupils);
+  }
+  return { terms, classes };
+}
+
+function schoolView(gs) {
+  const { terms, classes } = schoolData(gs);
+  const pupils = classes.reduce((n, x) => n + x.c.ranked, 0);
+  const notYet = classes.filter((x) => x.notYet.length);
+  const clashes = classes.reduce((n, x) => n + x.same.length, 0);
+  const [term, session] = schoolTerm.split("|");
+  return `
+    <div class="sc-card">
+      <div class="sc-card-head">
+        <h2>Whole school <span class="muted">· ${esc(term)} ${esc(session)}</span></h2>
+        ${
+          terms.length > 1
+            ? `<select class="rc-term" data-act="schoolTerm" aria-label="Term">${terms
+                .map((t) => `<option value="${esc(t)}"${t === schoolTerm ? " selected" : ""}>${esc(t.replace("|", " · "))}</option>`)
+                .join("")}</select>`
+            : ""
+        }
+      </div>
+      <p class="rc-school-lede">${classes.length} classes · <b>${pupils} pupils with results</b>. Each pupil has their own report card: find them below or open their class.</p>
+      <label class="field rc-find"><span class="mono small">Find a pupil</span>
+        <input id="rcFind" type="search" placeholder="Type a name, e.g. Pacific" autocomplete="off" /></label>
+      <div id="rcFound" class="rc-found"></div>
+      ${
+        notYet.length || clashes
+          ? `<div class="rc-warn">${
+              notYet.length
+                ? `<div><b>Sheets that may be missing</b> (other classes in the same section have them):<ul class="gap-list">${notYet
+                    .map((x) => `<li><b>${esc(x.g.className)}</b>: ${x.notYet.map(esc).join(", ")}</li>`)
+                    .join("")}</ul></div>`
+                : ""
+            }${
+              clashes
+                ? `<div><b>${clashes} name${clashes === 1 ? " is" : "s are"} spelt two ways</b> on different subject sheets. Open the class to join them up.</div>`
+                : ""
+            }</div>`
+          : ""
+      }
+    </div>
+
+    <div class="sc-card sc-table-card">
+      <div class="table-scroll">
+        <table class="score-table rc-school">
+          <thead><tr>
+            <th class="name">Class</th><th class="calc">Pupils</th><th class="calc">Subjects</th>
+            <th class="calc">Class average</th><th class="name">Top pupil</th><th class="name">To check</th><th></th>
+          </tr></thead>
+          <tbody>${classes
+            .map((x) => {
+              const top = x.c.pupils.filter((p) => p.position === 1);
+              const check = [
+                x.notYet.length ? `${x.notYet.length} subject${x.notYet.length === 1 ? "" : "s"} not in` : "",
+                x.same.length ? `${x.same.length} spelling${x.same.length === 1 ? "" : "s"}` : "",
+                x.c.duplicates.length ? `${x.c.duplicates.length} sent twice` : "",
+              ].filter(Boolean);
+              return `<tr>
+                <td class="name"><button type="button" class="pupil-link" data-group="${esc(x.g.key)}"><b>${esc(x.g.className)}</b></button></td>
+                <td class="calc">${x.c.ranked}</td>
+                <td class="calc">${x.c.subjects.length}</td>
+                <td class="calc">${x.c.classAverage == null ? "–" : `${fmt(x.c.classAverage)}%`}</td>
+                <td class="name">${top.map((p) => esc(p.name)).join(", ") || "–"}</td>
+                <td class="name ${check.length ? "warn" : "ok"}">${check.join(" · ") || "✓"}</td>
+                <td><button type="button" class="mini" data-group="${esc(x.g.key)}">Open</button></td>
+              </tr>`;
+            })
+            .join("")}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sc-card sc-foot">
+      <p class="rc-foot-note">Every report card prints on its own A4 page, class by class. Links are copied with the class as a heading, ready to send to each parent.</p>
+      <div class="print-row">
+        <button type="button" class="link-btn" data-act="schoolLinks" ${pupils ? "" : "disabled"}>Copy every result link</button>
+        <div class="glass-button-wrap print-btn">
+          <button type="button" class="glass-button" data-act="schoolPrint" ${pupils ? "" : "disabled"}>
+            <span class="glass-button-text">Print all ${pupils} report cards</span>
+          </button>
+          <div class="glass-button-shadow"></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function findPupils(q) {
+  const out = $("rcFound");
+  if (!out) return;
+  const k = q.trim().toLowerCase();
+  if (k.length < 2) return (out.innerHTML = "");
+  const hits = [];
+  for (const x of schoolData(groups()).classes)
+    for (const p of x.c.pupils) if (p.name.toLowerCase().includes(k)) hits.push({ x, p });
+  out.innerHTML = hits.length
+    ? hits
+        .slice(0, 30)
+        .map(
+          ({ x, p }) => `<button type="button" class="rc-hit" data-find="${esc(x.g.key)}" data-pupil-key="${esc(p.key)}">
+            <b>${esc(p.name)}</b><span class="mono small">${esc(x.g.className)} · ${p.average == null ? "no scores" : `${fmt(p.average)}% · ${p.position ? ordinal(p.position) : ""}`}</span></button>`,
+        )
+        .join("")
+    : `<p class="mono small muted">No pupil called “${esc(q.trim())}”.</p>`;
 }
 
 function emptyView() {
@@ -111,10 +254,15 @@ function emptyView() {
 function groupView(g) {
   const c = compile(g);
   const st = groupSettings(g.key);
-  const gaps = c.pupils.filter((p) => p.missing.length);
+  const same = new Set(likelySame(c.pupils).flat().map((p) => p.key));
+  const gaps = c.pupils.filter((p) => p.missing.length && !same.has(p.key));
 
   const warnings = [
     ...c.duplicates.map((s) => `${esc(s)} was uploaded more than once; using the newest copy.`),
+    ...likelySame(c.pupils).map(
+      ([keep, other]) => `<span><b>${esc(keep.name)}</b> and <b>${esc(other.name)}</b> look like the same pupil (never in the same subject).</span>
+        <button type="button" class="mini" data-act="merge" data-keep="${esc(keep.key)}" data-other="${esc(other.key)}">Join as ${esc(keep.name)}</button>`,
+    ),
     ...(gaps.length
       ? [
           `${gaps.length} pupil${gaps.length === 1 ? " is" : "s are"} missing scores in some subjects. Usually the name is spelt differently on one sheet; fix it in Score Sheets.
@@ -264,6 +412,14 @@ const current = () => {
 root.addEventListener("click", (e) => {
   const gb = e.target.closest("[data-group]");
   if (gb) return select(gb.dataset.group);
+  const hit = e.target.closest("[data-find]");
+  if (hit) {
+    select(hit.dataset.find);
+    selPupil = hit.dataset.pupilKey;
+    render();
+    $("rcPupil")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
 
   const b = e.target.closest("[data-act]");
   if (!b) return;
@@ -274,10 +430,32 @@ root.addEventListener("click", (e) => {
     });
     return;
   }
+  if (b.dataset.act === "schoolLinks" || b.dataset.act === "schoolPrint") return schoolAction(b);
   const cur = current();
   if (!cur) return;
   const { g, c, st } = cur;
   const act = b.dataset.act;
+
+  if (act === "merge") {
+    const keep = c.pupils.find((p) => p.key === b.dataset.keep);
+    // A sheet may list both spellings (one usually blank): fold the scores into one row.
+    for (const sh of g.sheets) {
+      const other = sh.students.find((x) => nameKey(x.name) === b.dataset.other);
+      if (!other) continue;
+      const mine = sh.students.find((x) => nameKey(x.name) === keep.key);
+      if (!mine) {
+        other.name = keep.name;
+        continue;
+      }
+      for (const [col, v] of Object.entries(other.scores)) if (v != null && v !== "" && (mine.scores[col] == null || mine.scores[col] === "")) mine.scores[col] = v;
+      sh.students.splice(sh.students.indexOf(other), 1);
+      sh.updated = Date.now();
+    }
+    for (const k of ["teacherComments", "headComments"]) delete st[k][b.dataset.other];
+    saveSettings();
+    sheetsEdited();
+    return;
+  }
 
   if (act === "open") {
     selPupil = b.closest("tr").dataset.pupil;
@@ -357,8 +535,38 @@ root.addEventListener("click", (e) => {
   }
 });
 
+async function schoolAction(b) {
+  const { classes } = schoolData(groups());
+  const label = b.innerHTML;
+  if (b.dataset.act === "schoolPrint") {
+    $("printArea").innerHTML = classes
+      .flatMap((x) => x.c.pupils.filter((p) => p.taken).map((p) => reportHTML(x.g, x.c, x.st, p)))
+      .join("");
+    const [term, session] = schoolTerm.split("|");
+    return printNow(`Report cards ${term} ${session}`);
+  }
+  b.textContent = "Making links…";
+  b.disabled = true;
+  const blocks = [];
+  let n = 0;
+  for (const x of classes) {
+    const lines = await Promise.all(
+      x.c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(x.g, x.c, x.st, p))}`),
+    );
+    n += lines.length;
+    if (lines.length) blocks.push(`*${x.g.className}*\n\n${lines.join("\n\n")}`);
+  }
+  await copyText(blocks.join("\n\n\n"));
+  b.textContent = `Copied ${n} links ✓`;
+  setTimeout(() => {
+    b.innerHTML = label;
+    b.disabled = false;
+  }, 2200);
+}
+
 root.addEventListener("input", (e) => {
   const t = e.target;
+  if (t.id === "rcFind") return findPupils(t.value);
   const cur = current();
   if (!cur) return;
   if (t.dataset.setting) {
@@ -392,6 +600,10 @@ function refreshPaper({ g, c, st }) {
 }
 
 root.addEventListener("change", async (e) => {
+  if (e.target.dataset.act === "schoolTerm") {
+    schoolTerm = e.target.value;
+    return render();
+  }
   if (e.target.id !== "rcUpload") return;
   const files = [...(e.target.files ?? [])];
   e.target.value = "";

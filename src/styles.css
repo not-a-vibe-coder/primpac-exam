@@ -2281,6 +2281,71 @@ body {
     transform: rotate(360deg);
   }
 }
+.ph-paste {
+  display: grid;
+  gap: 10px;
+}
+.ph-paste p {
+  margin: 0;
+  color: var(--steel-600);
+  line-height: 1.5;
+}
+.ph-tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-height: 76px;
+  padding: 10px;
+  border: 2px dashed var(--rule);
+  border-radius: 14px;
+  outline: none;
+  caret-color: transparent;
+}
+.ph-tray:focus {
+  border-color: var(--blue-400);
+}
+.ph-tray:empty::before {
+  content: attr(data-placeholder);
+  margin: auto;
+  font: 13px var(--mono);
+  color: var(--steel-400);
+}
+.ph-tray figure {
+  position: relative;
+  margin: 0;
+}
+.ph-tray img {
+  height: 76px;
+  border-radius: 8px;
+  display: block;
+}
+.ph-tray .mini {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 0 6px;
+}
+.ph-paste .tidy-btn {
+  justify-self: start;
+}
+.ph-photo-list {
+  display: grid;
+  gap: 12px;
+}
+.ph-draft.shut {
+  opacity: 0.85;
+}
+.ph-draft.shut .ph-draft-head {
+  border-bottom: 0;
+}
+.ph-fine {
+  margin: 0;
+  padding: 0 16px 12px;
+  color: #1a7f4b;
+}
+.ph-count a {
+  color: var(--blue-600);
+}
 .ph-more {
   justify-self: start;
   color: var(--blue-600);
@@ -2540,4 +2605,57 @@ body.viewing-result {
 }
 .rv-back {
   color: var(--steel-400);
+}
+
+/* ---------- Report Cards: whole school ---------- */
+.sheet-item.school {
+  background: #e3ecff;
+}
+.rc-school-lede {
+  margin: 10px 0 0;
+  font-size: 15px;
+}
+.rc-term {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  font: inherit;
+}
+.rc-find {
+  margin-top: 14px;
+  max-width: 420px;
+}
+.rc-found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.rc-hit {
+  display: grid;
+  text-align: left;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #e3ecff;
+  font: inherit;
+  cursor: pointer;
+}
+.rc-hit:hover {
+  background: #cfdcff;
+}
+.rc-hit .mono {
+  color: var(--steel-600);
+  font-size: 11px;
+}
+.rc-school td.warn {
+  color: #a04a00;
+  font-size: 13px;
+}
+.rc-school td.ok {
+  color: #1a7f4b;
+}
+.rc-warn .mini {
+  margin-left: 8px;
 }

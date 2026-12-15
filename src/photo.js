@@ -2,7 +2,7 @@
 // (api/read-sheet.js), check every row against the paper on screen, then save to sheets.
 
 import { getSheets, getActive, saveFromIntake, newSheet, uid, currentSession, TERMS, esc } from "./scores.js";
-import { blocksToDrafts, applyDraft, rowCheck, knownForPhoto } from "./intake.js";
+import { blocksToDrafts, applyDraft, rowCheck, knownForPhoto, draftSheets } from "./intake.js";
 
 const $ = (id) => document.getElementById(id);
 const dialog = $("photoDialog");
@@ -26,8 +26,9 @@ const store = {
 
 // State for one round of photos.
 let opts = { term: TERMS[0], session: currentSession(), subject: "" };
-let photos = []; // { url, status: "reading" | "done" | "error", message }
+let photos = []; // { file, url, status: "waiting" | "reading" | "done" | "error", message }
 let drafts = []; // { ...draft, photo: index }
+let tray = []; // pasted photos waiting on the first screen: { file, url }
 
 function open() {
   const ref = getActive() ?? [...getSheets()].sort((a, b) => b.updated - a.updated)[0];
@@ -35,22 +36,32 @@ function open() {
   for (const p of photos) URL.revokeObjectURL(p.url);
   photos = [];
   drafts = [];
+  clearTray();
   renderStart();
   dialog.showModal();
 }
 
+const busy = () => photos.some((p) => p.status === "waiting" || p.status === "reading");
+const unsaved = () => busy() || drafts.some((d) => d.include);
+
 function close() {
-  if (drafts.some((d) => d.include) && !confirm("Close without saving these scores?")) return;
+  if (unsaved() && !confirm("Close without saving these scores? Photos still being read will stop.")) return;
   drafts = [];
+  photos = [];
   dialog.close();
 }
+// A whole school's sheets take a while: don't lose them to a stray refresh.
+window.addEventListener("beforeunload", (e) => {
+  if (dialog.open && unsaved()) e.preventDefault();
+});
 
 // ---------------- Step 1: pick photos ----------------
 function renderStart() {
   body.innerHTML = `
     <div class="ph-start">
-      <p class="ph-lede">Photograph one teacher’s sheet. Each class table on it is read, and every row
-      is checked against the total written on the paper. You check them before anything is saved.</p>
+      <p class="ph-lede">Choose every teacher’s sheet at once: all subjects, all classes, JSS and SSS.
+      Each class table is read and sorted into its class and subject, every row is checked against the
+      total written on the paper, and you check them before anything is saved.</p>
       <div class="ph-opts">
         <label class="field compact"><span class="mono small">Term</span>
           <select id="phTerm">${TERMS.map((t) => `<option${t === opts.term ? " selected" : ""}>${t}</option>`).join("")}</select>
@@ -58,7 +69,7 @@ function renderStart() {
         <label class="field compact"><span class="mono small">Session</span>
           <input id="phSession" value="${esc(opts.session)}" />
         </label>
-        <label class="field compact"><span class="mono small">Subject (if not on the paper)</span>
+        <label class="field compact"><span class="mono small">Subject (only if the papers don’t say)</span>
           <input id="phSubject" value="${esc(opts.subject)}" placeholder="e.g. Mathematics" />
         </label>
       </div>
@@ -68,12 +79,21 @@ function renderStart() {
           <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
         </span>
         <b>Take or choose photos</b>
-        <span class="mono small">One page per photo. Several pages at once is fine.</span>
+        <span class="mono small">One page per photo. Select as many as you like.</span>
       </label>
+      <div class="ph-paste">
+        <p class="mono small"><b>Or paste them:</b> copy a photo (from WhatsApp, Gallery or a screenshot) and press
+        Ctrl+V here (long-press → Paste on a phone). Paste as many as you like, one after the other.</p>
+        <div class="ph-tray" contenteditable="true" aria-label="Paste photos here" data-placeholder="Tap here, then paste">${tray
+          .map((t, i) => `<figure contenteditable="false"><img src="${t.url}" alt="Pasted photo ${i + 1}" /><button type="button" class="mini" data-a="untray" data-t="${i}" aria-label="Remove">×</button></figure>`)
+          .join("")}</div>
+        ${tray.length ? `<button type="button" class="tidy-btn" data-a="readTray">Read ${tray.length} pasted photo${tray.length === 1 ? "" : "s"}</button>` : ""}
+      </div>
       <ul class="ph-tips mono small">
         <li>Lay the sheet flat, in good light, with no shadow across it.</li>
         <li>Fill the frame with the names and scores.</li>
-        <li>Each photo takes up to a minute to read.</li>
+        <li>Make sure each page shows the subject and class (write them on top if not).</li>
+        <li>Three photos are read at a time, each in under a minute: about 15 minutes for 40 pages. You can start checking while the rest are read.</li>
       </ul>
     </div>`;
 }
@@ -86,8 +106,53 @@ body.addEventListener("change", async (e) => {
   if (!files.length) return;
   opts.session = $("phSession")?.value.trim() || opts.session;
   opts.subject = $("phSubject")?.value.trim() ?? opts.subject;
-  await readAll(files);
+  readAll(files);
 });
+
+// ---------------- Pasting photos ----------------
+function clearTray() {
+  for (const t of tray) URL.revokeObjectURL(t.url);
+  tray = [];
+}
+const pastedImages = (e) =>
+  [...(e.clipboardData?.items ?? [])]
+    .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+    .map((it, k) => {
+      const f = it.getAsFile();
+      return f && new File([f], `pasted-${Date.now()}-${k}.${f.type.split("/")[1] || "png"}`, { type: f.type });
+    })
+    .filter(Boolean);
+
+// While reading or checking, a pasted photo joins the batch at once. On the first screen it
+// waits in the tray, so the term and session can still be set before reading starts. Pasting
+// on Score Sheets or Report Cards opens the reader with the photo in the tray.
+document.addEventListener("paste", (e) => {
+  const files = pastedImages(e);
+  if (!files.length) return;
+  if (!dialog.open) {
+    if ($("scores")?.hidden && $("reports")?.hidden) return;
+    if (e.target.closest?.("input, textarea, [contenteditable='true']")) return;
+    open();
+  }
+  e.preventDefault();
+  if (body.querySelector(".ph-review")) return readAll(files);
+  tray.push(...files.map((file) => ({ file, url: URL.createObjectURL(file) })));
+  renderStart();
+  body.querySelector(".ph-tray")?.focus();
+});
+// The tray only takes pasted photos, never typed text.
+body.addEventListener("beforeinput", (e) => {
+  if (e.target.closest?.(".ph-tray")) e.preventDefault();
+});
+body.addEventListener("drop", (e) => {
+  const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  e.preventDefault();
+  if (body.querySelector(".ph-review")) return readAll(files);
+  tray.push(...files.map((file) => ({ file, url: URL.createObjectURL(file) })));
+  renderStart();
+});
+body.addEventListener("dragover", (e) => e.preventDefault());
 body.addEventListener("input", (e) => {
   if (e.target.id === "phSession") opts.session = e.target.value.trim();
   if (e.target.id === "phSubject") opts.subject = e.target.value.trim();
@@ -113,6 +178,8 @@ async function shrink(file) {
   return { data, url: URL.createObjectURL(blob) };
 }
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function callReader(image) {
   const send = () =>
     fetch("/api/read-sheet", {
@@ -122,47 +189,99 @@ async function callReader(image) {
         image,
         mediaType: "image/jpeg",
         subject: opts.subject,
-        known: knownForPhoto(getSheets(), opts.term, opts.session),
+        known: knownForPhoto(batchSheets(), opts.term, opts.session),
       }),
     });
   let res = await send();
   if (res.status === 401) {
-    const code = prompt("Enter the school’s photo-reading code:");
+    const code = await askCode();
     if (!code) throw new Error("A code is needed to read photos.");
-    store.set(CODE_KEY, code.trim());
     res = await send();
     if (res.status === 401) {
       store.set(CODE_KEY, "");
+      codeAsk = null;
       throw new Error("That code didn’t work.");
     }
   }
   const out = await res.json().catch(() => null);
   if (res.status === 404 || !out) throw new Error("Photo reading only works on the live site, not this preview.");
-  if (!res.ok) throw new Error(out.message || "The photo couldn’t be read.");
+  if (!res.ok) throw Object.assign(new Error(out.message || "The photo couldn’t be read."), { status: res.status });
   return out.blocks;
 }
 
-async function readAll(files) {
-  const start = photos.length;
-  for (const f of files) photos.push({ url: "", status: "reading", message: "", name: f.name });
-  renderReview();
-  for (const [k, file] of files.entries()) {
-    const p = photos[start + k];
-    try {
-      const { data, url } = await shrink(file);
-      p.url = url;
-      renderReview();
-      const blocks = await callReader(data);
-      const got = blocksToDrafts(blocks, getSheets(), opts).map((d) => ({ ...d, photo: start + k }));
-      if (!got.length) throw new Error("No names and scores were found on this photo.");
-      drafts.push(...got);
-      p.status = "done";
-    } catch (err) {
-      p.status = "error";
-      p.message = err.message || "The photo couldn’t be read.";
-    }
-    renderReview();
+// Several photos may hit the code check at once: ask once.
+let codeAsk = null;
+function askCode() {
+  codeAsk ??= Promise.resolve().then(() => {
+    const code = prompt("Enter the school’s photo-reading code:");
+    if (code) store.set(CODE_KEY, code.trim());
+    return code?.trim() || "";
+  });
+  return codeAsk;
+}
+
+// Saved sheets plus the tables already read in this batch.
+const batchSheets = () => [...getSheets(), ...draftSheets(drafts, opts.term, opts.session)];
+
+const WORKERS = 3;
+let running = 0;
+
+function readAll(files) {
+  for (const file of files) photos.push({ file, url: "", status: "waiting", message: "" });
+  if (!body.querySelector(".ph-review")) renderReview();
+  else refresh();
+  pump();
+}
+
+function pump() {
+  while (running < WORKERS) {
+    const i = photos.findIndex((p) => p.status === "waiting");
+    if (i < 0) return;
+    running++;
+    readOne(i).finally(() => {
+      running--;
+      pump();
+    });
   }
+}
+
+async function readOne(i) {
+  const p = photos[i];
+  p.status = "reading";
+  p.message = "";
+  refresh();
+  try {
+    if (!p.data) {
+      const { data, url } = await shrink(p.file);
+      Object.assign(p, { data, url });
+      refresh();
+    }
+    let blocks;
+    // Google's free tier allows only so many photos a minute: wait and try again.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        blocks = await callReader(p.data);
+        break;
+      } catch (err) {
+        if (err.status !== 429 || attempt >= 3 || !photos.includes(p)) throw err;
+        for (let s = 30 * (attempt + 1); s > 0; s -= 5) {
+          p.message = `Google is busy; trying again in ${s}s`;
+          refresh();
+          await wait(5000);
+        }
+        p.message = "";
+      }
+    }
+    if (!photos.includes(p)) return; // closed meanwhile
+    const got = blocksToDrafts(blocks, batchSheets(), opts).map((d) => ({ ...d, photo: i, open: needsLook(d) }));
+    if (!got.length) throw new Error("No names and scores were found on this photo.");
+    drafts.push(...got);
+    p.status = "done";
+  } catch (err) {
+    p.status = "error";
+    p.message = err.message || "The photo couldn’t be read.";
+  }
+  refresh();
 }
 
 // ---------------- Step 3: check ----------------
@@ -177,6 +296,15 @@ function rowState(r) {
   if (!c.ok) return { cls: "bad", text: `adds to ${c.sum}, paper says ${r.writtenTotal}` };
   if (r.unclear) return { cls: "unclear", text: "hard to read" };
   return { cls: "", text: r.writtenTotal != null ? "✓" : "" };
+}
+
+// A table needs a look if a row doesn't add up, is hard to read, or a name or label is missing.
+function needsLook(d) {
+  return (
+    !d.className.trim() ||
+    !d.subject.trim() ||
+    d.rows.some((r) => r.unclear || r.matched === "new" || r.matched === "fuzzy" || !rowCheck(r.scores, r.writtenTotal).ok)
+  );
 }
 
 function draftHTML(d, di) {
@@ -204,13 +332,19 @@ function draftHTML(d, di) {
     })
     .join("");
   const bad = d.rows.filter((r) => !rowCheck(r.scores, r.writtenTotal).ok).length;
-  return `<section class="ph-draft${d.include ? "" : " off"}" data-d="${di}">
-    <div class="ph-draft-head">
+  const head = `<div class="ph-draft-head">
       <label class="ph-inc"><input type="checkbox" data-f="include" ${d.include ? "checked" : ""} /> Save</label>
       <label class="field compact"><span class="mono small">Class</span><input data-f="className" value="${esc(d.className)}" placeholder="e.g. JSS 1" /></label>
       <label class="field compact"><span class="mono small">Subject</span><input data-f="subject" value="${esc(d.subject)}" placeholder="e.g. Mathematics" /></label>
-      <span class="mono small ph-count">${d.rows.length} pupils${bad ? ` · <b class="ph-warn">${bad} don’t add up</b>` : ""}</span>
-    </div>
+      <span class="mono small ph-count">${d.rows.length} pupils${bad ? ` · <b class="ph-warn">${bad} don’t add up</b>` : ""} ·
+        <a href="${photos[d.photo]?.url ?? "#"}" target="_blank" rel="noopener">photo ${d.photo + 1}</a></span>
+      <button type="button" class="mini" data-a="toggle">${d.open ? "Hide" : "Show"}</button>
+    </div>`;
+  if (!d.open)
+    return `<section class="ph-draft shut${d.include ? "" : " off"}" data-d="${di}">${head}
+      <p class="ph-fine mono small">✓ Every row adds up and every name is on the class list.</p></section>`;
+  return `<section class="ph-draft${d.include ? "" : " off"}" data-d="${di}">
+    ${head}
     ${d.note ? `<p class="ph-note">${esc(d.note)}</p>` : ""}
     <div class="table-scroll">
       <table class="score-table ph-table">
@@ -231,52 +365,78 @@ function draftHTML(d, di) {
   </section>`;
 }
 
-function renderReview() {
-  const reading = photos.some((p) => p.status === "reading");
+function photoHTML(p, i) {
+  const cap =
+    p.status === "waiting"
+      ? `Photo ${i + 1}: waiting`
+      : p.status === "reading"
+        ? `<span class="ph-spin" aria-hidden="true"></span> ${p.message ? esc(p.message) : `Reading photo ${i + 1}…`}`
+        : p.status === "error"
+          ? `Photo ${i + 1}: ${esc(p.message)} <button type="button" class="mini" data-a="retry" data-p="${i}">Try again</button>`
+          : `Photo ${i + 1} · ${drafts.filter((d) => d.photo === i).length} table(s) · tap to enlarge`;
+  return `<figure class="ph-photo ${p.status}">
+    ${p.url ? `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Photo ${i + 1}" loading="lazy" /></a>` : `<div class="ph-ph"></div>`}
+    <figcaption class="mono small">${cap}</figcaption>
+  </figure>`;
+}
+
+function summaryHTML() {
+  const done = photos.filter((p) => p.status === "done" || p.status === "error").length;
+  const failed = photos.filter((p) => p.status === "error").length;
   const included = drafts.filter((d) => d.include);
   const bad = included.reduce((n, d) => n + d.rows.filter((r) => !rowCheck(r.scores, r.writtenTotal).ok).length, 0);
   const unclear = included.reduce((n, d) => n + d.rows.filter((r) => r.unclear).length, 0);
-  const missing = included.filter((d) => !d.className.trim() || !d.subject.trim()).length;
+  const classes = new Set(included.map((d) => d.className.trim().toLowerCase()).filter(Boolean)).size;
+  const progress = busy()
+    ? `<b>Read ${done} of ${photos.length} photos.</b> You can check tables below while the rest are read. `
+    : photos.length > 1
+      ? `<b>All ${photos.length} photos read${failed ? `, ${failed} couldn’t be` : ""}.</b> `
+      : "";
+  if (!drafts.length) return `${progress}${busy() ? "Reading usually takes under a minute a photo…" : "Nothing to check yet."}`;
+  return `${progress}${included.length} table${included.length === 1 ? "" : "s"} across ${classes} class${classes === 1 ? "" : "es"}. ${
+    bad
+      ? `<b class="ph-warn">${bad} row${bad === 1 ? "" : "s"} don’t add up to the total on the paper.</b> Compare them with the photo and fix the score. `
+      : "Every row with a total on the paper adds up. "
+  }${unclear ? `${unclear} marked “hard to read”: check those too. ` : ""}Tables that look right are folded; open any to check.`;
+}
 
+function renderReview() {
   body.innerHTML = `
     <div class="ph-review">
       <aside class="ph-photos">
-        ${photos
-          .map(
-            (p, i) => `<figure class="ph-photo ${p.status}">
-              ${p.url ? `<a href="${p.url}" target="_blank" rel="noopener"><img src="${p.url}" alt="Photo ${i + 1}" /></a>` : `<div class="ph-ph"></div>`}
-              <figcaption class="mono small">${
-                p.status === "reading"
-                  ? `<span class="ph-spin" aria-hidden="true"></span> Reading photo ${i + 1}…`
-                  : p.status === "error"
-                    ? `Photo ${i + 1}: ${esc(p.message)}`
-                    : `Photo ${i + 1} · tap to enlarge`
-              }</figcaption>
-            </figure>`,
-          )
-          .join("")}
-        <label class="link-btn ph-more"><input type="file" id="phFiles" accept="image/*" multiple hidden />+ Add another photo</label>
+        <div class="ph-photo-list"></div>
+        <label class="link-btn ph-more"><input type="file" id="phFiles" accept="image/*" multiple hidden />+ Add more photos</label>
       </aside>
       <div class="ph-drafts">
-        ${
-          drafts.length
-            ? `<p class="ph-summary">${
-                bad
-                  ? `<b class="ph-warn">${bad} row${bad === 1 ? "" : "s"} don’t add up to the total on the paper.</b> Compare them with the photo and fix the score. `
-                  : "Every row with a total on the paper adds up. "
-              }${unclear ? `${unclear} marked “hard to read”: check those too. ` : ""}Check the names, then save.</p>`
-            : reading
-              ? `<p class="ph-summary">Reading the photo. This usually takes under a minute…</p>`
-              : `<p class="ph-summary">Nothing to check yet.</p>`
-        }
-        ${drafts.map(draftHTML).join("")}
+        <p class="ph-summary"></p>
+        <div class="ph-draft-list"></div>
       </div>
     </div>
     <div class="ph-actions">
-      <span class="mono small">${missing ? `Fill in the class and subject for ${missing} table${missing === 1 ? "" : "s"}.` : ""}</span>
+      <span class="mono small"></span>
       <button type="button" class="link-btn" data-a="cancel">Cancel</button>
-      <button type="button" class="tidy-btn" data-a="save" ${!included.length || missing || reading ? "disabled" : ""}>Save to score sheets</button>
+      <button type="button" class="tidy-btn" data-a="save">Save to score sheets</button>
     </div>`;
+  refresh();
+}
+
+// Update the review in place as photos come back, without touching tables already on
+// screen, so whatever the teacher is typing keeps its place.
+function refresh() {
+  const list = body.querySelector(".ph-photo-list");
+  if (!list) return;
+  list.innerHTML = photos.map(photoHTML).join("");
+  body.querySelector(".ph-summary").innerHTML = summaryHTML();
+  const box = body.querySelector(".ph-draft-list");
+  for (let di = box.children.length; di < drafts.length; di++) box.insertAdjacentHTML("beforeend", draftHTML(drafts[di], di));
+  updateFooter();
+}
+
+function redrawDraft(di) {
+  const sec = body.querySelector(`.ph-draft[data-d="${di}"]`);
+  if (sec) sec.outerHTML = draftHTML(drafts[di], di);
+  body.querySelector(".ph-summary").innerHTML = summaryHTML();
+  updateFooter();
 }
 
 // Edits in the review keep focus: only the row's check and the footer are updated.
@@ -303,27 +463,52 @@ body.addEventListener("input", (e) => {
 });
 body.addEventListener("change", (e) => {
   if (e.target.dataset.f !== "include") return;
-  drafts[Number(e.target.closest(".ph-draft").dataset.d)].include = e.target.checked;
-  renderReview();
+  const di = Number(e.target.closest(".ph-draft").dataset.d);
+  drafts[di].include = e.target.checked;
+  redrawDraft(di);
 });
 
 function updateFooter() {
   const included = drafts.filter((d) => d.include);
   const missing = included.filter((d) => !d.className.trim() || !d.subject.trim()).length;
   const btn = body.querySelector('[data-a="save"]');
-  if (btn) btn.disabled = !included.length || missing > 0 || photos.some((p) => p.status === "reading");
+  if (btn) btn.disabled = !included.length || missing > 0 || busy();
+  if (btn) btn.textContent = busy() ? "Still reading photos…" : `Save ${included.length} table${included.length === 1 ? "" : "s"}`;
   const msg = body.querySelector(".ph-actions .mono");
-  if (msg) msg.textContent = missing ? `Fill in the class and subject for ${missing} table${missing === 1 ? "" : "s"}.` : "";
+  if (msg) msg.textContent = missing ? `Fill in the class and subject for ${missing} table${missing === 1 ? "" : "s"} (open them to see which).` : "";
 }
 
 body.addEventListener("click", (e) => {
   const b = e.target.closest("[data-a]");
   if (!b) return;
   if (b.dataset.a === "cancel") return close();
+  if (b.dataset.a === "untray") {
+    const [t] = tray.splice(Number(b.dataset.t), 1);
+    URL.revokeObjectURL(t.url);
+    return renderStart();
+  }
+  if (b.dataset.a === "readTray") {
+    opts.session = $("phSession")?.value.trim() || opts.session;
+    opts.subject = $("phSubject")?.value.trim() ?? opts.subject;
+    const files = tray.map((t) => t.file);
+    clearTray();
+    return readAll(files);
+  }
   if (b.dataset.a === "delrow") {
     const d = drafts[Number(b.closest(".ph-draft").dataset.d)];
     d.rows.splice(Number(b.closest("tr").dataset.r), 1);
-    return renderReview();
+    return redrawDraft(Number(b.closest(".ph-draft").dataset.d));
+  }
+  if (b.dataset.a === "toggle") {
+    const di = Number(b.closest(".ph-draft").dataset.d);
+    drafts[di].open = !drafts[di].open;
+    return redrawDraft(di);
+  }
+  if (b.dataset.a === "retry") {
+    const p = photos[Number(b.dataset.p)];
+    Object.assign(p, { status: "waiting", message: "" });
+    refresh();
+    return pump();
   }
   if (b.dataset.a === "save") save();
 });
@@ -354,8 +539,15 @@ function save() {
   }
   saveFromIntake(created, openId);
   drafts = [];
+  photos = [];
   dialog.close();
-  alert(`Saved.\n\n${lines.join("\n")}\n\nOpen Report Cards when every subject is in.`);
+  const classes = new Set(included.map((d) => d.className.trim().toLowerCase())).size;
+  if (classes > 1 && confirm(`Saved ${included.length} tables for ${classes} classes.\n\n${lines.join("\n")}\n\nSee every class’s results now?`)) {
+    try {
+      sessionStorage.setItem("pq.reportGroup", "school");
+    } catch {}
+    location.hash = "#reports";
+  } else if (classes <= 1) alert(`Saved.\n\n${lines.join("\n")}\n\nOpen Report Cards when every subject is in.`);
 }
 
 $("photoBtn").addEventListener("click", open);
