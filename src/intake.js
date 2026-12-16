@@ -253,3 +253,67 @@ export function likelySame(pupils) {
     }
   return pairs;
 }
+
+// ---------------- Pasted results (typed out elsewhere, e.g. from photos) ----------------
+// One block per class and subject:
+//   JSS 1 | Mathematics | CA 40 | Exam 60
+//   1. Pacific Pleasance 25 50 75
+//   2. Adebayo Samuel 30 41? 71
+// A header line has "|" (or starts with "#"): class | subject | columns with their "out of".
+// Pupil lines: an optional row number, the name, then the scores. One number more than the
+// columns is the total written on paper (checked). "abs" or "-" is a blank, "?" after a
+// number marks it hard to read. Returns blocks shaped like the photo reader's.
+export function parsePasted(text) {
+  const blocks = [];
+  const problems = [];
+  let cur = null;
+  for (const [n, raw] of String(text ?? "").split(/\r?\n/).entries()) {
+    const line = raw.replace(/\*/g, "").trim();
+    if (!line) continue;
+    if (line.includes("|") || line.startsWith("#")) {
+      const parts = line.replace(/^#+\s*/, "").split(/\s*\|\s*|\s+[—–-]\s+/).map((x) => x.trim()).filter(Boolean);
+      const columns = parts.slice(2).map((c) => {
+        const m = c.match(/^(.*?)\s*\(?\/?\s*(\d+)\)?$/);
+        return m ? { name: m[1].trim() || "Score", max: Number(m[2]) } : { name: c, max: null };
+      });
+      cur = { className: parts[0] ?? "", subject: parts[1] ?? "", columns, rows: [], note: "" };
+      blocks.push(cur);
+      continue;
+    }
+    const tokens = line.replace(/^\d+\s*[.)]\s*/, "").split(/[\s,;]+/).filter(Boolean);
+    const isScore = (t) => /^(\d+(\.\d+)?\??|abs|ab|-|–|—|x|nil)$/i.test(t);
+    let k = tokens.length;
+    while (k > 0 && isScore(tokens[k - 1])) k--;
+    const name = tokens.slice(0, k).join(" ");
+    const vals = tokens.slice(k);
+    if (!name || !vals.length) {
+      problems.push(`Line ${n + 1} skipped: “${line.slice(0, 50)}”`);
+      continue;
+    }
+    if (!cur) {
+      cur = { className: "", subject: "", columns: [], rows: [], note: "" };
+      blocks.push(cur);
+    }
+    const nums = vals.map((t) => (/^\d/.test(t) ? Number(t.replace("?", "")) : null));
+    cur.rows.push({ name, nums, unclear: vals.some((t) => t.endsWith("?")) });
+  }
+  // Work out the columns from the rows where the header didn't give them.
+  for (const b of blocks) {
+    if (!b.columns.length) {
+      const counts = b.rows.map((r) => r.nums.length).sort((a, c) => a - c);
+      const n = counts[Math.floor(counts.length / 2)] ?? 2;
+      const hasTotal = n >= 3 && b.rows.filter((r) => r.nums.length === n).every((r) => Math.abs(r.nums.slice(0, -1).reduce((a, v) => a + (v ?? 0), 0) - (r.nums.at(-1) ?? NaN)) < 0.01);
+      const c = hasTotal ? n - 1 : n;
+      const names = c === 1 ? ["Score"] : c === 2 ? ["CA", "Exam"] : c === 3 ? ["1st Test", "2nd Test", "Exam"] : Array.from({ length: c }, (_, i) => (i === c - 1 ? "Exam" : `Test ${i + 1}`));
+      b.columns = names.map((name) => ({ name, max: null }));
+    }
+    const c = b.columns.length;
+    b.rows = b.rows.map((r) => ({
+      name: r.name,
+      scores: Array.from({ length: c }, (_, i) => r.nums[i] ?? null),
+      writtenTotal: r.nums.length === c + 1 ? r.nums[c] : null,
+      unclear: r.unclear || r.nums.length > c + 1 || r.nums.length < c,
+    }));
+  }
+  return { blocks: blocks.filter((b) => b.rows.length), problems };
+}

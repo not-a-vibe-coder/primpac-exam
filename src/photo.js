@@ -2,7 +2,7 @@
 // (api/read-sheet.js), check every row against the paper on screen, then save to sheets.
 
 import { getSheets, getActive, saveFromIntake, newSheet, uid, currentSession, TERMS, esc } from "./scores.js";
-import { blocksToDrafts, applyDraft, rowCheck, knownForPhoto, draftSheets } from "./intake.js";
+import { blocksToDrafts, applyDraft, rowCheck, knownForPhoto, draftSheets, parsePasted } from "./intake.js";
 
 const $ = (id) => document.getElementById(id);
 const dialog = $("photoDialog");
@@ -28,6 +28,7 @@ const store = {
 let opts = { term: TERMS[0], session: currentSession(), subject: "" };
 let photos = []; // { file, url, status: "waiting" | "reading" | "done" | "error", message }
 let drafts = []; // { ...draft, photo: index }
+let pastedText = "";
 let tray = []; // pasted photos waiting on the first screen: { file, url }
 
 function open() {
@@ -37,6 +38,7 @@ function open() {
   photos = [];
   drafts = [];
   clearTray();
+  pastedText = "";
   renderStart();
   dialog.showModal();
 }
@@ -89,6 +91,19 @@ function renderStart() {
           .join("")}</div>
         ${tray.length ? `<button type="button" class="tidy-btn" data-a="readTray">Read ${tray.length} pasted photo${tray.length === 1 ? "" : "s"}</button>` : ""}
       </div>
+      <details class="ph-typed"${pastedText ? " open" : ""}>
+        <summary><b>Paste typed results instead</b> <span class="mono small">no photo reading needed</span></summary>
+        <p class="mono small">One block per class and subject. A heading line with “|”, then one pupil per line:
+        name, then the scores, then the total from the paper if there is one. “abs” for absent, “?” after a number you weren’t sure of.</p>
+        <pre class="ph-example">JSS 1 | Mathematics | CA 40 | Exam 60
+1. Pacific Pleasance 25 50 75
+2. Adebayo Samuel 30 41 71
+
+JSS 2 | English Studies | CA 40 | Exam 60
+1. Okafor Adaeze 20 45 65</pre>
+        <textarea id="phText" rows="10" placeholder="Paste the results here">${esc(pastedText)}</textarea>
+        <button type="button" class="tidy-btn" data-a="readText">Check these results</button>
+      </details>
       <ul class="ph-tips mono small">
         <li>Lay the sheet flat, in good light, with no shadow across it.</li>
         <li>Fill the frame with the names and scores.</li>
@@ -156,6 +171,7 @@ body.addEventListener("dragover", (e) => e.preventDefault());
 body.addEventListener("input", (e) => {
   if (e.target.id === "phSession") opts.session = e.target.value.trim();
   if (e.target.id === "phSubject") opts.subject = e.target.value.trim();
+  if (e.target.id === "phText") pastedText = e.target.value;
 });
 
 // ---------------- Step 2: read ----------------
@@ -337,7 +353,7 @@ function draftHTML(d, di) {
       <label class="field compact"><span class="mono small">Class</span><input data-f="className" value="${esc(d.className)}" placeholder="e.g. JSS 1" /></label>
       <label class="field compact"><span class="mono small">Subject</span><input data-f="subject" value="${esc(d.subject)}" placeholder="e.g. Mathematics" /></label>
       <span class="mono small ph-count">${d.rows.length} pupils${bad ? ` · <b class="ph-warn">${bad} don’t add up</b>` : ""} ·
-        <a href="${photos[d.photo]?.url ?? "#"}" target="_blank" rel="noopener">photo ${d.photo + 1}</a></span>
+        ${d.photo < 0 ? "pasted" : `<a href="${photos[d.photo]?.url ?? "#"}" target="_blank" rel="noopener">photo ${d.photo + 1}</a>`}</span>
       <button type="button" class="mini" data-a="toggle">${d.open ? "Hide" : "Show"}</button>
     </div>`;
   if (!d.open)
@@ -392,6 +408,9 @@ function summaryHTML() {
     : photos.length > 1
       ? `<b>All ${photos.length} photos read${failed ? `, ${failed} couldn’t be` : ""}.</b> `
       : "";
+  if (!photos.length && drafts.length) return `${included.length} table${included.length === 1 ? "" : "s"} across ${classes} class${classes === 1 ? "" : "es"} pasted. ${
+    bad ? `<b class="ph-warn">${bad} row${bad === 1 ? "" : "s"} don’t add up to the total given.</b> ` : "Every row with a total adds up. "
+  }${unclear ? `${unclear} marked “?”: check those against the paper. ` : ""}Tables that look right are folded; open any to check.`;
   if (!drafts.length) return `${progress}${busy() ? "Reading usually takes under a minute a photo…" : "Nothing to check yet."}`;
   return `${progress}${included.length} table${included.length === 1 ? "" : "s"} across ${classes} class${classes === 1 ? "" : "es"}. ${
     bad
@@ -486,6 +505,20 @@ body.addEventListener("click", (e) => {
     const [t] = tray.splice(Number(b.dataset.t), 1);
     URL.revokeObjectURL(t.url);
     return renderStart();
+  }
+  if (b.dataset.a === "readText") {
+    opts.session = $("phSession")?.value.trim() || opts.session;
+    opts.subject = $("phSubject")?.value.trim() ?? opts.subject;
+    const { blocks, problems } = parsePasted(pastedText);
+    if (!blocks.length) return alert("No pupils and scores were found. Check it follows the example: a heading line with “|”, then one pupil per line.");
+    const known = [];
+    for (const b of blocks) {
+      known.push(...blocksToDrafts([b], [...getSheets(), ...draftSheets(known, opts.term, opts.session)], opts));
+    }
+    drafts.push(...known.map((d) => ({ ...d, photo: -1, note: d.note, open: needsLook(d) })));
+    if (problems.length) drafts[0].note = `${problems.length} line${problems.length === 1 ? "" : "s"} couldn’t be read: ${problems.slice(0, 3).join("; ")}`;
+    renderReview();
+    return;
   }
   if (b.dataset.a === "readTray") {
     opts.session = $("phSession")?.value.trim() || opts.session;

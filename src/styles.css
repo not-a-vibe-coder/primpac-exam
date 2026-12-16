@@ -2659,3 +2659,44 @@ body.viewing-result {
 .rc-warn .mini {
   margin-left: 8px;
 }
+
+.ph-typed {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--paper-2);
+  box-shadow: 0 0 0 1px rgba(18, 38, 58, 0.1);
+}
+.ph-typed summary {
+  cursor: pointer;
+}
+.ph-typed summary .mono {
+  color: var(--steel-600);
+  margin-left: 6px;
+}
+.ph-typed p {
+  margin: 10px 0 0;
+  color: var(--steel-600);
+  line-height: 1.5;
+}
+.ph-example {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff;
+  font: 12px/1.6 var(--mono);
+  overflow-x: auto;
+}
+.ph-typed textarea {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  font: 13px/1.6 var(--mono);
+  box-sizing: border-box;
+}
+.ph-typed .tidy-btn {
+  margin-top: 10px;
+}
