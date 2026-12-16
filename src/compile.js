@@ -36,6 +36,46 @@ function mostCommon(list) {
   return [...c.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
+// Subjects in the order of the school's report sheets (JSS and SSS); others follow, A–Z.
+const ORDER = [
+  "mathematics|general mathematics|maths",
+  "english|english language|english studies",
+  "basic science",
+  "basic technology",
+  "biology",
+  "chemistry",
+  "physics",
+  "phe|p h e|physical and health education",
+  "information technology|computer|computer studies|ict",
+  "yoruba|igbo|hausa|nigerian language|nigerian languages",
+  "home economics",
+  "economics",
+  "agricultural science|agric|agriculture",
+  "business studies",
+  "commerce",
+  "crs|c r s|christian religious studies",
+  "irs|i r s|islamic religious studies",
+  "further mathematics|further maths|f maths",
+  "accounting|financial accounting",
+  "social studies",
+  "civic education",
+  "security education",
+  "french|french language",
+  "arabic|arabic language",
+  "cca|c c a|cultural and creative arts|visual arts",
+  "government",
+  "history",
+  "food and nutrition",
+  "geography",
+  "literature|literature in english",
+  "marketing",
+].map((x) => x.split("|"));
+export function subjectRank(name) {
+  const k = String(name ?? "").toLowerCase().replace(/[^a-z]+/g, " ").replace(/\s+/g, " ").trim();
+  const i = ORDER.findIndex((alts) => alts.includes(k));
+  return i < 0 ? ORDER.length : i;
+}
+
 export function compile(group) {
   // One sheet per subject; if a subject was sent twice, the newer copy wins.
   const bySubject = new Map();
@@ -46,7 +86,7 @@ export function compile(group) {
     else bySubject.set(k, s);
   }
   const subjects = [...bySubject.values()]
-    .sort((a, b) => (a.subject || "").localeCompare(b.subject || ""))
+    .sort((a, b) => subjectRank(a.subject) - subjectRank(b.subject) || (a.subject || "").localeCompare(b.subject || ""))
     .map((sheet) => {
       const { rows, summary } = compute(sheet);
       const byName = new Map();
@@ -59,7 +99,7 @@ export function compile(group) {
   for (const sub of subjects)
     for (const c of sub.sheet.columns) {
       const k = c.name.trim().toLowerCase();
-      if (!columns.some((x) => x.key === k)) columns.push({ key: k, name: c.name.trim() });
+      if (!columns.some((x) => x.key === k)) columns.push({ key: k, name: c.name.trim(), max: Number(c.max) || null });
     }
 
   // Every pupil who appears in any subject.

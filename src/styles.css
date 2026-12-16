@@ -1105,10 +1105,10 @@ body {
   color: var(--steel-600);
   text-align: left;
 }
-.score-table [data-g="A"] {
+.score-table [data-g^="A"] {
   color: var(--blue-600);
 }
-.score-table [data-g="F"] {
+.score-table [data-g^="F"] {
   color: #a3261b;
 }
 .row-del {
@@ -2700,3 +2700,337 @@ body.viewing-result {
 .ph-typed .tidy-btn {
   margin-top: 10px;
 }
+
+/* ================= Report card (one pupil) =================
+   Used for the on-screen preview, print, the saved image and the parent's link. */
+.p-crest {
+  width: auto;
+  height: auto;
+  background: none;
+  border-radius: 0;
+}
+.rcd {
+  --ink: #13315c;
+  --gold: #c8962c;
+  --tint: #f2f5fa;
+  --rule: #b9c6d6;
+  color: #111;
+  font: 10pt/1.35 var(--display);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.rcd-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 14pt;
+  padding-bottom: 8pt;
+}
+.rcd-head .crest {
+  display: block;
+}
+.rcd-school h1 {
+  margin: 0;
+  font-size: 24pt;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.rcd-school p {
+  margin: 4pt 0 0;
+  font-size: 9.5pt;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #3c4e63;
+}
+.rcd-school .rcd-motto {
+  margin-top: 2pt;
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--gold);
+}
+.rcd-badge {
+  display: grid;
+  justify-items: center;
+  min-width: 80pt;
+  padding: 6pt 10pt;
+  border: 1.5pt solid var(--ink);
+  border-radius: 8pt;
+  font-size: 8.5pt;
+  color: var(--ink);
+  text-align: center;
+}
+.rcd-badge b {
+  font-size: 17pt;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+}
+.rcd-title {
+  padding: 5pt 10pt;
+  background: var(--ink);
+  color: #fff;
+  font-size: 9.5pt;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: center;
+  border-bottom: 2.5pt solid var(--gold);
+}
+.rcd-pupil {
+  display: grid;
+  grid-template-columns: 2.2fr 1fr 0.8fr 1.2fr;
+  border: 0.75pt solid var(--rule);
+  border-top: 0;
+}
+.rcd-pupil > div,
+.rcd-stats > div {
+  display: grid;
+  gap: 1pt;
+  padding: 5pt 8pt;
+}
+.rcd-pupil > div + div {
+  border-left: 0.75pt solid var(--rule);
+}
+.rcd-pupil span,
+.rcd-stats span,
+.rcd-comments span {
+  font-size: 7.5pt;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #5a6b80;
+}
+.rcd-pupil b {
+  font-size: 11pt;
+}
+.rcd-pupil .wide b {
+  font-size: 13pt;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+.rcd-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6pt;
+  margin: 8pt 0;
+}
+.rcd-stats > div {
+  background: var(--tint);
+  border-radius: 6pt;
+  text-align: center;
+  justify-items: center;
+}
+.rcd-stats b {
+  font-size: 17pt;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.rcd-stats small {
+  font-size: 8pt;
+  color: #5a6b80;
+}
+.rcd-stats .hi {
+  background: var(--ink);
+}
+.rcd-stats .hi b,
+.rcd-stats .hi span,
+.rcd-stats .hi small {
+  color: #fff;
+}
+.rcd-stats .hi b {
+  color: #f4cf7a;
+}
+.rcd .rcd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5pt;
+}
+.rcd-table th,
+.rcd-table td {
+  border: 0.75pt solid var(--rule);
+  padding: 3.5pt 5pt;
+  text-align: center;
+  vertical-align: middle;
+}
+.rcd-table thead th {
+  background: var(--ink);
+  color: #fff;
+  font-size: 8pt;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+.rcd-table th small {
+  display: block;
+  font-weight: 400;
+  color: #f4cf7a;
+  text-transform: none;
+}
+.rcd-table .l {
+  text-align: left;
+}
+.rcd-table tbody td.l:first-child {
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 8.8pt;
+  letter-spacing: 0.02em;
+}
+.rcd-table tbody tr:nth-child(even) td {
+  background: var(--tint);
+}
+.rcd-table td.t {
+  font-weight: 700;
+}
+.rcd-table td.t small {
+  font-weight: 400;
+  font-size: 7.5pt;
+}
+.rcd-table td.g {
+  font-weight: 700;
+}
+.rcd [data-g^="A"],
+.rcd [data-g^="B"] {
+  color: #136b3c;
+}
+.rcd [data-g^="F"] {
+  color: #b3261e;
+}
+.rcd-table td.rem {
+  font-size: 8.8pt;
+  color: #333;
+}
+.rcd-table tr.none td {
+  color: #8a97a8;
+  font-style: italic;
+}
+.rcd-table tr {
+  break-inside: avoid;
+}
+.rcd-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3pt 10pt;
+  margin-top: 6pt;
+  padding: 5pt 8pt;
+  border: 0.75pt dashed var(--rule);
+  border-radius: 6pt;
+  font-size: 7.8pt;
+  color: #333;
+}
+.rcd-key b {
+  margin-right: 2pt;
+}
+.rcd-key em {
+  font-style: normal;
+  color: #6a7a8e;
+}
+.rcd-traits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10pt;
+  margin-top: 8pt;
+  break-inside: avoid;
+}
+.rcd .rcd-traits table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+}
+.rcd-traits th,
+.rcd-traits td {
+  border: 0.75pt solid var(--rule);
+  padding: 2pt 6pt;
+  text-align: left;
+}
+.rcd-traits th {
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 7.5pt;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.rcd-traits .g {
+  width: 38pt;
+  text-align: center;
+  font-weight: 700;
+}
+.rcd-tkey {
+  margin: 6pt 0 0;
+  font-size: 7.5pt;
+  color: #5a6b80;
+}
+.rcd-comments {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12pt;
+  margin-top: 10pt;
+  break-inside: avoid;
+}
+.rcd-comments > div {
+  display: grid;
+  align-content: start;
+  padding: 6pt 8pt;
+  border-left: 2.5pt solid var(--gold);
+  background: var(--tint);
+}
+.rcd-comments p {
+  margin: 3pt 0 0;
+  min-height: 2.6em;
+  font-size: 10pt;
+}
+.rcd-comments i {
+  margin-top: 14pt;
+  padding-top: 2pt;
+  border-top: 0.75pt solid #333;
+  font-size: 7.5pt;
+  font-style: normal;
+  color: #5a6b80;
+  text-align: right;
+}
+.rcd-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6pt;
+  margin-top: 10pt;
+  padding-top: 6pt;
+  border-top: 1.5pt solid var(--ink);
+  font-size: 9pt;
+}
+.rcd-foot span + span {
+  color: #6a7a8e;
+  font-size: 8pt;
+}
+
+/* Report card extras in the pupil panel */
+.rc-extra {
+  margin-top: 12px;
+}
+.rc-extra summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.rc-traits-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px 14px;
+  margin-top: 10px;
+}
+.rc-traits-form label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.rc-traits-form select {
+  padding: 3px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  font: inherit;
+}
+.paper .rcd { min-width: 660px; }

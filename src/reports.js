@@ -18,7 +18,7 @@ import {
 import { nameKey } from "./compile.js";
 import { likelySame } from "./intake.js";
 import { groups as groupSheets, compile, autoComment } from "./compile.js";
-import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard } from "./report-card.js";
+import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard, AFFECTIVE, PSYCHOMOTOR } from "./report-card.js";
 
 const groups = () => groupSheets(getSheets());
 const SCHOOL = "school";
@@ -42,7 +42,12 @@ function loadSettings() {
 let settings = loadSettings();
 function groupSettings(key) {
   settings[key] ??= { nextTerm: "", headTeacher: "", teacherComments: {}, headComments: {} };
-  return settings[key];
+  const st = settings[key];
+  st.daysOpened ??= "";
+  st.sex ??= {};
+  st.present ??= {};
+  st.traits ??= {};
+  return st;
 }
 function saveSettings() {
   try {
@@ -286,7 +291,8 @@ function groupView(g) {
       ${warnings.length ? `<div class="rc-warn">${warnings.map((w) => `<div>${w}</div>`).join("")}</div>` : ""}
       <div class="meta-grid rc-settings">
         <label class="field"><span class="mono small">Next term begins</span><input data-setting="nextTerm" value="${esc(st.nextTerm)}" placeholder="e.g. Monday 12 January 2027" /></label>
-        <label class="field"><span class="mono small">Head teacher</span><input data-setting="headTeacher" value="${esc(st.headTeacher)}" placeholder="Name (optional)" /></label>
+        <label class="field"><span class="mono small">Principal</span><input data-setting="headTeacher" value="${esc(st.headTeacher)}" placeholder="Name (optional)" /></label>
+        <label class="field"><span class="mono small">Days school opened this term</span><input data-setting="daysOpened" type="number" min="0" inputmode="numeric" value="${esc(st.daysOpened)}" placeholder="e.g. 62" /></label>
       </div>
     </div>
 
@@ -356,9 +362,22 @@ function pupilPanel(g, c, st) {
     <div class="meta-grid rc-comments">
       <label class="field"><span class="mono small">Class teacher’s comment</span>
         <textarea data-comment="teacherComments" rows="2">${esc(st.teacherComments[p.key] ?? autoComment(p.average))}</textarea></label>
-      <label class="field"><span class="mono small">Head teacher’s comment</span>
+      <label class="field"><span class="mono small">Principal’s comment</span>
         <textarea data-comment="headComments" rows="2" placeholder="Leave blank to write it by hand">${esc(st.headComments[p.key] ?? "")}</textarea></label>
+      <label class="field"><span class="mono small">Sex</span>
+        <select data-comment="sex">${["", "Male", "Female"].map((v) => `<option value="${v}"${(st.sex[p.key] ?? "") === v ? " selected" : ""}>${v || "–"}</option>`).join("")}</select></label>
+      <label class="field"><span class="mono small">Days present${st.daysOpened ? ` (of ${esc(st.daysOpened)})` : ""}</span>
+        <input data-comment="present" type="number" min="0" inputmode="numeric" value="${esc(st.present[p.key] ?? "")}" placeholder="optional" /></label>
     </div>
+    <details class="rc-extra"${(st.traits[p.key] ?? []).some(Boolean) ? " open" : ""}>
+      <summary>Behaviour &amp; skills grades <span class="mono small muted">optional · A excellent … E no regard</span></summary>
+      <div class="rc-traits-form">${[...AFFECTIVE, ...PSYCHOMOTOR]
+        .map((name, i) => {
+          const v = st.traits[p.key]?.[i] ?? "";
+          return `<label>${esc(name)}<select data-trait="${i}">${["", "A", "B", "C", "D", "E"].map((x) => `<option${x === v ? " selected" : ""} value="${x}">${x || "–"}</option>`).join("")}</select></label>`;
+        })
+        .join("")}</div>
+    </details>
     <div class="paper">${reportHTML(g, c, st, p)}</div>
   </div>`;
 }
@@ -451,7 +470,7 @@ root.addEventListener("click", (e) => {
       sh.students.splice(sh.students.indexOf(other), 1);
       sh.updated = Date.now();
     }
-    for (const k of ["teacherComments", "headComments"]) delete st[k][b.dataset.other];
+    for (const k of ["teacherComments", "headComments", "sex", "present", "traits"]) delete st[k][b.dataset.other];
     saveSettings();
     sheetsEdited();
     return;
@@ -567,6 +586,14 @@ async function schoolAction(b) {
 root.addEventListener("input", (e) => {
   const t = e.target;
   if (t.id === "rcFind") return findPupils(t.value);
+  if (t.dataset.trait) {
+    const cur = current();
+    if (!cur) return;
+    const list = (cur.st.traits[selPupil] ??= []);
+    list[Number(t.dataset.trait)] = t.value;
+    saveSettings();
+    return refreshPaper(cur);
+  }
   const cur = current();
   if (!cur) return;
   if (t.dataset.setting) {

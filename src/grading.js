@@ -1,12 +1,16 @@
 // Pure grading helpers shared by Score Sheets and Report Cards (no DOM).
 
 export const GRADES = [
-  { min: 70, grade: "A", remark: "Excellent" },
-  { min: 60, grade: "B", remark: "Very good" },
-  { min: 50, grade: "C", remark: "Good" },
-  { min: 45, grade: "D", remark: "Fair" },
-  { min: 40, grade: "E", remark: "Pass" },
-  { min: 0, grade: "F", remark: "Fail" },
+  // The school's (WAEC-style) scale, as printed on its report sheets.
+  { min: 75, grade: "A1", remark: "Excellent" },
+  { min: 70, grade: "B2", remark: "Very good" },
+  { min: 65, grade: "B3", remark: "Good" },
+  { min: 60, grade: "C4", remark: "Credit" },
+  { min: 55, grade: "C5", remark: "Credit" },
+  { min: 50, grade: "C6", remark: "Credit" },
+  { min: 45, grade: "D7", remark: "Pass" },
+  { min: 40, grade: "D8", remark: "Pass" },
+  { min: 0, grade: "F9", remark: "Fail" },
 ];
 export const PASS_MARK = 40;
 export const TERMS = ["First Term", "Second Term", "Third Term"];

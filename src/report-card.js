@@ -3,18 +3,45 @@
 // here changes all four), saving it as an image, and the page a parent sees when they
 // open a result link.
 
-import { esc, ordinal, fmt, printHeader, gradeKey, printNow, slug } from "./scores.js";
+import { esc, ordinal, fmt, printNow, slug, GRADES } from "./scores.js";
+import { crestSVG, SCHOOL } from "./crest.js";
 import { autoComment } from "./compile.js";
 import { resultLink, decodeResult, resultHash } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
 
+// Behaviour and skills, as on the school's report sheets, graded A–E.
+export const AFFECTIVE = [
+  "Punctuality",
+  "Attendance in class",
+  "Neatness",
+  "Relationship with others",
+  "Sense of responsibility",
+  "Obedience",
+  "Attentiveness",
+  "Reliability",
+  "Self control",
+  "Spirit of co-operation",
+  "Initiative",
+  "Honesty",
+];
+export const PSYCHOMOTOR = ["Communication", "Handling of tools", "Handwriting", "Sports & games", "Manual skills"];
+export const TRAIT_KEY = [
+  ["A", "Excellent"],
+  ["B", "High level"],
+  ["C", "Fair"],
+  ["D", "Low"],
+  ["E", "No regard"],
+];
+
 // Everything the card shows, with nothing that needs the rest of the class. Short keys keep
 // the link small.
 export function snapshot(g, c, st, p) {
+  const k = p.key;
+  const traits = st.traits?.[k] ?? [];
   return {
-    v: 1,
-    school: g.school || "Primpac School",
+    v: 2,
+    school: g.school || SCHOOL.name,
     className: g.className,
     term: g.term,
     session: g.session,
@@ -28,6 +55,7 @@ export function snapshot(g, c, st, p) {
     taken: p.taken,
     classAverage: c.classAverage == null ? null : Math.round(c.classAverage * 10) / 10,
     columns: c.columns.map((col) => col.name),
+    cm: c.columns.map((col) => col.max ?? null),
     rows: p.results.map((r) =>
       r.scored
         ? {
@@ -41,54 +69,105 @@ export function snapshot(g, c, st, p) {
           }
         : { s: r.subject, none: 1 },
     ),
-    tc: st.teacherComments[p.key] ?? autoComment(p.average),
-    hc: st.headComments[p.key] ?? "",
+    tc: st.teacherComments[k] ?? autoComment(p.average),
+    hc: st.headComments[k] ?? "",
     ht: st.headTeacher || "",
     nt: st.nextTerm || "",
+    sx: st.sex?.[k] || "",
+    att: [Number(st.daysOpened) || null, st.present?.[k] === undefined || st.present[k] === "" ? null : Number(st.present[k])],
+    tr: traits.some(Boolean) ? [...AFFECTIVE, ...PSYCHOMOTOR].map((_, i) => traits[i] || "-").join("") : "",
   };
 }
 
 const pct = (v) => (v == null ? "–" : `${fmt(v)}%`);
+const level = (className) => (/^\s*j/i.test(className) ? ["J.S.S", "Junior"] : /^\s*s/i.test(className) ? ["S.S.S", "Senior"] : ["", ""]);
+// "First Term" -> "1st Term" for the total column, as on the school's sheets.
+const short = (term) => String(term).replace(/^First/i, "1st").replace(/^Second/i, "2nd").replace(/^Third/i, "3rd");
+
+function traitsHTML(d) {
+  if (!d.tr) return "";
+  const list = (names, from) =>
+    names.map((n, i) => `<tr><td>${esc(n)}</td><td class="g">${esc(d.tr[from + i] === "-" ? "" : d.tr[from + i])}</td></tr>`).join("");
+  return `<div class="rcd-traits">
+    <table><thead><tr><th>Behaviour</th><th class="g">Grade</th></tr></thead><tbody>${list(AFFECTIVE, 0)}</tbody></table>
+    <div>
+      <table><thead><tr><th>Skills</th><th class="g">Grade</th></tr></thead><tbody>${list(PSYCHOMOTOR, AFFECTIVE.length)}</tbody></table>
+      <p class="rcd-tkey">${TRAIT_KEY.map(([l, t]) => `<b>${l}</b> ${t}`).join(" · ")}</p>
+    </div>
+  </div>`;
+}
 
 export function reportHTML(d) {
   const cols = d.columns;
-  return `<article class="p-report">
-    ${printHeader(d.school, `${esc(d.term)} Report Sheet · ${esc(d.session)} Session`)}
-    <table class="p-meta">
-      <tr><th>Name</th><td colspan="3"><b>${esc(d.name)}</b></td><th>Class</th><td>${esc(d.className)}</td></tr>
-      <tr><th>Position</th><td><b>${d.position ? `${ordinal(d.position)} of ${d.ranked}` : "–"}</b></td>
-          <th>Average</th><td><b>${pct(d.average)}</b></td>
-          <th>Grade</th><td><b>${esc(d.grade) || "–"}</b></td></tr>
-      <tr><th>Total marks</th><td>${d.taken ? `${fmt(d.total)} of ${d.max}` : "–"}</td>
-          <th>Class average</th><td>${pct(d.classAverage)}</td>
-          <th>Subjects</th><td>${d.taken}</td></tr>
-    </table>
-    <table class="p-table">
+  const [badge, stage] = level(d.className);
+  const [opened, present] = d.att ?? [];
+  const attendance = present != null ? (opened ? `${present} of ${opened} days` : `${present} days`) : "–";
+  const colHead = (name, i) => {
+    const label = /^c\.?\s?a\.?$/i.test(name) || /continuous/i.test(name) ? "C.A." : name;
+    return `<th>${esc(label)}${d.cm?.[i] ? `<small>${d.cm[i]}%</small>` : ""}</th>`;
+  };
+  return `<article class="p-report rcd">
+    <header class="rcd-head">
+      ${crestSVG({ size: 76 })}
+      <div class="rcd-school">
+        <h1>${esc(SCHOOL.name)}</h1>
+        <p>${esc(SCHOOL.address)}</p>
+        <p class="rcd-motto">“${esc(SCHOOL.motto)}”</p>
+      </div>
+      <div class="rcd-badge">${badge ? `<b>${badge}</b>` : ""}<span>${esc(d.term)}</span><span>${esc(d.session)}</span></div>
+    </header>
+    <div class="rcd-title">Continuous Assessment Report${stage ? ` · ${stage} Secondary School` : ""}</div>
+
+    <section class="rcd-pupil">
+      <div class="wide"><span>Name (surname first)</span><b>${esc(d.name)}</b></div>
+      <div><span>Class</span><b>${esc(d.className)}</b></div>
+      <div><span>Sex</span><b>${esc(d.sx) || "–"}</b></div>
+      <div><span>Attendance</span><b>${attendance}</b></div>
+    </section>
+
+    <section class="rcd-stats">
+      <div><span>Total score</span><b>${d.taken ? fmt(d.total) : "–"}</b><small>${d.taken ? `out of ${d.max}` : ""}</small></div>
+      <div><span>Average</span><b>${pct(d.average)}</b><small>class: ${pct(d.classAverage)}</small></div>
+      <div class="hi"><span>Grade</span><b>${esc(d.grade) || "–"}</b><small>${d.taken} subject${d.taken === 1 ? "" : "s"}</small></div>
+      <div class="hi"><span>Position</span><b>${d.position ? ordinal(d.position) : "–"}</b><small>${d.position ? `out of ${d.ranked}` : ""}</small></div>
+    </section>
+
+    <table class="rcd-table">
       <thead><tr>
-        <th class="l">Subject</th>
-        ${cols.map((name) => `<th>${esc(name)}</th>`).join("")}
-        <th>Total</th><th>Grade</th><th>Subject<br />position</th><th class="l">Remark</th>
+        <th class="l">Subjects</th>
+        ${cols.map(colHead).join("")}
+        <th>${esc(short(d.term))} total<small>100%</small></th><th>Grade</th><th>Pos.</th><th class="l">Teacher’s comment</th>
       </tr></thead>
       <tbody>${d.rows
+        .filter((r) => !r.none) // subjects the pupil doesn't take (SSS electives) are left off
         .map((r) => {
-          if (r.none) return `<tr><td class="l">${esc(r.s)}</td><td colspan="${cols.length + 4}" class="l muted">No score recorded</td></tr>`;
           return `<tr>
-            <td class="l"><b>${esc(r.s)}</b></td>
+            <td class="l">${esc(r.s)}</td>
             ${r.c.map((v) => `<td>${esc(String(v))}</td>`).join("")}
-            <td><b>${fmt(r.t)}</b>${r.m !== 100 ? `<small>/${r.m}</small>` : ""}</td>
-            <td>${esc(r.g)}</td>
+            <td class="t">${fmt(r.t)}${r.m !== 100 ? `<small>/${r.m}</small>` : ""}</td>
+            <td class="g" data-g="${esc(r.g)}">${esc(r.g)}</td>
             <td>${r.p ? ordinal(r.p) : ""}</td>
-            <td class="l">${esc(r.r)}</td>
+            <td class="l rem">${esc(r.r)}</td>
           </tr>`;
         })
         .join("")}</tbody>
     </table>
-    ${gradeKey()}
-    <div class="p-comments">
-      <div><span class="p-label">Class teacher’s comment</span><p class="p-line">${esc(d.tc)}</p><div class="p-sigline">Signature &amp; date</div></div>
-      <div><span class="p-label">Head teacher’s comment${d.ht ? ` (${esc(d.ht)})` : ""}</span><p class="p-line">${esc(d.hc)}</p><div class="p-sigline">Signature, stamp &amp; date</div></div>
-    </div>
-    <p class="p-next"><b>Next term begins:</b> ${d.nt ? esc(d.nt) : "____________________"}</p>
+
+    <div class="rcd-key">${GRADES.map(
+      (g, i) => `<span data-g="${g.grade}"><b>${g.grade}</b> ${i === 0 ? `${g.min}–100` : `${g.min}–${GRADES[i - 1].min - 1}`} <em>${g.remark}</em></span>`,
+    ).join("")}</div>
+
+    ${traitsHTML(d)}
+
+    <section class="rcd-comments">
+      <div><span>Class teacher’s comment</span><p>${esc(d.tc) || "&nbsp;"}</p><i>Signature &amp; date</i></div>
+      <div><span>Principal’s comment${d.ht ? ` · ${esc(d.ht)}` : ""}</span><p>${esc(d.hc) || "&nbsp;"}</p><i>Signature, stamp &amp; date</i></div>
+    </section>
+
+    <footer class="rcd-foot">
+      <span><b>Next term begins:</b> ${d.nt ? esc(d.nt) : "________________"}</span>
+      <span>${esc(SCHOOL.name)} · ${esc(SCHOOL.address)}</span>
+    </footer>
   </article>`;
 }
 
