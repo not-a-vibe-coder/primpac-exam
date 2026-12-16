@@ -94,13 +94,13 @@ function renderStart() {
       <details class="ph-typed"${pastedText ? " open" : ""}>
         <summary><b>Paste typed results instead</b> <span class="mono small">no photo reading needed</span></summary>
         <p class="mono small">One block per class and subject. A heading line with “|”, then one pupil per line:
-        name, then the scores, then the total from the paper if there is one. “abs” for absent, “?” after a number you weren’t sure of.</p>
-        <pre class="ph-example">JSS 1 | Mathematics | CA 40 | Exam 60
-1. Pacific Pleasance 25 50 75
-2. Adebayo Samuel 30 41 71
+        name, then CA, Exam and the total from the paper, e.g. “pacific pleasance: 30 60 90”. A line on its own like “JSS 1 Mathematics” or just “English” starts a new subject. “abs” for absent, “?” after a number you weren’t sure of.</p>
+        <pre class="ph-example">JSS 1 Mathematics
+pacific pleasance: 30 60 90
+adebayo samuel: 25 40 65
 
-JSS 2 | English Studies | CA 40 | Exam 60
-1. Okafor Adaeze 20 45 65</pre>
+English Studies
+pacific pleasance: 28 50 78</pre>
         <textarea id="phText" rows="10" placeholder="Paste the results here">${esc(pastedText)}</textarea>
         <button type="button" class="tidy-btn" data-a="readText">Check these results</button>
       </details>

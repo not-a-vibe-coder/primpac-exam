@@ -254,6 +254,13 @@ export function likelySame(pupils) {
   return pairs;
 }
 
+// "pacific pleasance:" -> "Pacific Pleasance"; names already in mixed case are left alone.
+function tidyName(n) {
+  const t = n.replace(/[:.\-–—]+$/, "").replace(/\s+/g, " ").trim();
+  if (t !== t.toLowerCase() && t !== t.toUpperCase()) return t;
+  return t.toLowerCase().replace(/(^|[\s'-])([a-z])/g, (_, a, b) => a + b.toUpperCase());
+}
+
 // ---------------- Pasted results (typed out elsewhere, e.g. from photos) ----------------
 // One block per class and subject:
 //   JSS 1 | Mathematics | CA 40 | Exam 60
@@ -280,12 +287,20 @@ export function parsePasted(text) {
       blocks.push(cur);
       continue;
     }
-    const tokens = line.replace(/^\d+\s*[.)]\s*/, "").split(/[\s,;]+/).filter(Boolean);
+    const tokens = line.replace(/^\d+\s*[.)]\s*/, "").split(/[\s,;:]+/).filter(Boolean);
     const isScore = (t) => /^(\d+(\.\d+)?\??|abs|ab|-|–|—|x|nil)$/i.test(t);
     let k = tokens.length;
     while (k > 0 && isScore(tokens[k - 1])) k--;
-    const name = tokens.slice(0, k).join(" ");
+    const name = tidyName(tokens.slice(0, k).join(" "));
     const vals = tokens.slice(k);
+    // A line with no scores is a heading: "JSS 1 Mathematics", "JSS 2", or just "English".
+    if (!vals.some((t) => /^\d/.test(t)) && !/\d\s*$/.test(line.replace(/^.*?(jss|sss|ss|js|primary|basic|year|grade|nursery|kg)\s*\d+/i, ""))) {
+      const m = line.match(/^((?:jss|sss|ss|js|primary|basic|year|grade|nursery|kg)\s*\d+\s*[a-z]?)\b\s*[-–—:,.]?\s*(.*)$/i);
+      const className = m ? m[1].trim().toUpperCase().replace(/^([A-Z]+)\s*(\d)/, "$1 $2") : (cur?.className ?? "");
+      cur = { className, subject: tidyName(m ? m[2] : line), columns: [], rows: [], note: "" };
+      blocks.push(cur);
+      continue;
+    }
     if (!name || !vals.length) {
       problems.push(`Line ${n + 1} skipped: “${line.slice(0, 50)}”`);
       continue;
