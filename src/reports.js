@@ -1,5 +1,5 @@
-// Report Cards: gathers every subject sheet for one class, term and session, matches pupils
-// across subjects by name, and builds a report card per pupil plus a class broadsheet.
+// Report Cards: gathers every subject sheet for one class, term and session, matches students
+// across subjects by name, and builds a report card per student plus a class broadsheet.
 
 import {
   getSheets,
@@ -96,7 +96,7 @@ function render() {
         gs.length > 1
           ? `<li><button type="button" class="sheet-item school${school ? " on" : ""}" data-group="${SCHOOL}">
               <span class="sheet-item-title">Whole school</span>
-              <span class="mono small">${gs.length} classes · every pupil’s result</span>
+              <span class="mono small">${gs.length} classes · every student’s result</span>
             </button></li>`
           : ""
       }${
@@ -112,7 +112,7 @@ function render() {
           : `<li class="sheet-empty">No classes yet.</li>`
       }</ul>
       <div class="sc-backup">
-        <p class="mono small">Sheets are grouped by class, term and session, so make sure every teacher types the class the same way (e.g. “Primary 4A”).</p>
+        <p class="mono small">Sheets are grouped by class, term and session, so make sure every teacher types the class the same way (e.g. “JSS 1”).</p>
       </div>
     </aside>
     <div class="sc-editor">${school ? schoolView(gs) : group ? groupView(group) : emptyView()}</div>`;
@@ -161,8 +161,8 @@ function schoolView(gs) {
             : ""
         }
       </div>
-      <p class="rc-school-lede">${classes.length} classes · <b>${pupils} pupils with results</b>. Each pupil has their own report card: find them below or open their class.</p>
-      <label class="field rc-find"><span class="mono small">Find a pupil</span>
+      <p class="rc-school-lede">${classes.length} classes · <b>${pupils} students with results</b>. Each student has their own report card: find them below or open their class.</p>
+      <label class="field rc-find"><span class="mono small">Find a student</span>
         <input id="rcFind" type="search" placeholder="Type a name, e.g. Pacific" autocomplete="off" /></label>
       <div id="rcFound" class="rc-found"></div>
       ${
@@ -186,8 +186,8 @@ function schoolView(gs) {
       <div class="table-scroll">
         <table class="score-table rc-school">
           <thead><tr>
-            <th class="name">Class</th><th class="calc">Pupils</th><th class="calc">Subjects</th>
-            <th class="calc">Class average</th><th class="name">Top pupil</th><th class="name">To check</th><th></th>
+            <th class="name">Class</th><th class="calc">Students</th><th class="calc">Subjects</th>
+            <th class="calc">Class average</th><th class="name">Top student</th><th class="name">To check</th><th></th>
           </tr></thead>
           <tbody>${classes
             .map((x) => {
@@ -242,7 +242,7 @@ function findPupils(q) {
             <b>${esc(p.name)}</b><span class="mono small">${esc(x.g.className)} · ${p.average == null ? "no scores" : `${fmt(p.average)}% · ${p.position ? ordinal(p.position) : ""}`}</span></button>`,
         )
         .join("")
-    : `<p class="mono small muted">No pupil called “${esc(q.trim())}”.</p>`;
+    : `<p class="mono small muted">No student called “${esc(q.trim())}”.</p>`;
 }
 
 function emptyView() {
@@ -251,7 +251,7 @@ function emptyView() {
     <ol class="how">
       <li><b>Each subject teacher</b> fills a score sheet for the class in <a href="#scores">Score Sheets</a>, clicks <b>Send sheet ↗</b> and sends you the link on WhatsApp, SMS or email.</li>
       <li><b>You open the link</b> and the sheet is added here, or paste all the links into <b>Paste sheet links</b> at once. Sheet files work too.</li>
-      <li><b>Report cards appear</b> for every pupil with all subjects, totals, average and position. Print them all at once.</li>
+      <li><b>Report cards appear</b> for every student with all subjects, totals, average and position. Print them all at once.</li>
     </ol>
   </div>`;
 }
@@ -265,12 +265,12 @@ function groupView(g) {
   const warnings = [
     ...c.duplicates.map((s) => `${esc(s)} was uploaded more than once; using the newest copy.`),
     ...likelySame(c.pupils).map(
-      ([keep, other]) => `<span><b>${esc(keep.name)}</b> and <b>${esc(other.name)}</b> look like the same pupil (never in the same subject).</span>
+      ([keep, other]) => `<span><b>${esc(keep.name)}</b> and <b>${esc(other.name)}</b> look like the same student (never in the same subject).</span>
         <button type="button" class="mini" data-act="merge" data-keep="${esc(keep.key)}" data-other="${esc(other.key)}">Join as ${esc(keep.name)}</button>`,
     ),
     ...(gaps.length
       ? [
-          `${gaps.length} pupil${gaps.length === 1 ? " is" : "s are"} missing scores in some subjects. Usually the name is spelt differently on one sheet; fix it in Score Sheets.
+          `${gaps.length} student${gaps.length === 1 ? " is" : "s are"} missing scores in some subjects. Usually the name is spelt differently on one sheet; fix it in Score Sheets.
            <ul class="gap-list">${gaps
              .map((p) => `<li><b>${esc(p.name)}</b>: no scores in ${p.missing.map(esc).join(", ")}</li>`)
              .join("")}</ul>`,
@@ -285,7 +285,7 @@ function groupView(g) {
       </div>
       <div class="subject-chips">${c.subjects
         .map(
-          (s) => `<span class="subject-chip"><b>${esc(s.name)}</b><span class="mono small">${s.byName.size} pupils${s.teacher ? ` · ${esc(s.teacher)}` : ""}</span></span>`,
+          (s) => `<span class="subject-chip"><b>${esc(s.name)}</b><span class="mono small">${s.byName.size} students${s.teacher ? ` · ${esc(s.teacher)}` : ""}</span></span>`,
         )
         .join("")}</div>
       ${warnings.length ? `<div class="rc-warn">${warnings.map((w) => `<div>${w}</div>`).join("")}</div>` : ""}
@@ -300,7 +300,7 @@ function groupView(g) {
       <div class="table-scroll">
         <table class="score-table broadsheet">
           <thead><tr>
-            <th class="num">S/N</th><th class="name">Pupil</th>
+            <th class="num">S/N</th><th class="name">Student</th>
             ${c.subjects.map((s) => `<th class="score">${esc(s.name)}<small>/${s.maxTotal}</small></th>`).join("")}
             <th class="calc">Average</th><th class="calc">Grade</th><th class="calc">Position</th><th></th>
           </tr></thead>
@@ -319,7 +319,7 @@ function groupView(g) {
             .join("")}</tbody>
         </table>
       </div>
-      <p class="mono small table-hint">${c.pupils.length} pupils · ${c.subjects.length} subjects · class average ${c.classAverage == null ? "–" : `${fmt(c.classAverage)}%`}. Click a pupil to see and edit their report card.</p>
+      <p class="mono small table-hint">${c.pupils.length} students · ${c.subjects.length} subjects · class average ${c.classAverage == null ? "–" : `${fmt(c.classAverage)}%`}. Click a student to see and edit their report card.</p>
     </div>
 
     <div class="sc-card sc-foot">
@@ -347,8 +347,8 @@ function pupilPanel(g, c, st) {
     <div class="sc-card-head">
       <h2>${esc(p.name)}</h2>
       <div class="sc-card-actions">
-        <button type="button" class="mini" data-act="prevPupil" aria-label="Previous pupil">← Prev</button>
-        <button type="button" class="mini" data-act="nextPupil" aria-label="Next pupil">Next →</button>
+        <button type="button" class="mini" data-act="prevPupil" aria-label="Previous student">← Prev</button>
+        <button type="button" class="mini" data-act="nextPupil" aria-label="Next student">Next →</button>
       </div>
     </div>
     <div class="rc-share">
@@ -389,7 +389,7 @@ function broadsheetHTML(g, c) {
     ${printHeader(g.school, `Broadsheet · ${esc(g.className)} · ${esc(g.term)} ${esc(g.session)}`)}
     <table class="p-table">
       <thead><tr>
-        <th>S/N</th><th class="l">Pupil’s name</th>
+        <th>S/N</th><th class="l">Student’s name</th>
         ${c.subjects.map((s) => `<th>${esc(s.name)}<br /><small>(${s.maxTotal})</small></th>`).join("")}
         <th>Total</th><th>Average</th><th>Grade</th><th>Position</th>
       </tr></thead>

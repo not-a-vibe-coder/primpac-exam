@@ -1,5 +1,5 @@
 // Pure class compilation for Report Cards (no DOM): groups sheets by class/term/session,
-// matches pupils across subjects by name and ranks them.
+// matches students across subjects by name and ranks them.
 
 import { compute, gradeFor } from "./grading.js";
 
@@ -10,7 +10,7 @@ export const nameKey = (n) =>
     .split(/\s+/)
     .filter(Boolean)
     .sort()
-    .join(" "); // "Okafor Adaeze" and "adaeze  okafor." are the same pupil
+    .join(" "); // "Okafor Adaeze" and "adaeze  okafor." are the same student
 export const classKey = (c) => c.toLowerCase().replace(/[^a-z0-9]/g, "");
 export const groupKey = (s) => `${classKey(s.className || "")}|${s.term}|${(s.session || "").trim()}`;
 
@@ -104,7 +104,7 @@ export function compile(group) {
       if (!columns.some((x) => x.key === k)) columns.push({ key: k, name: c.name.trim(), max: Number(c.max) || null });
     }
 
-  // Every pupil who appears in any subject.
+  // Every student who appears in any subject.
   const spellings = new Map();
   for (const sub of subjects)
     for (const [k, r] of sub.byName) {

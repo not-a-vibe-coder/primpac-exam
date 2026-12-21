@@ -83,7 +83,7 @@ export function saveFromIntake(created, openId) {
   document.dispatchEvent(new CustomEvent("sheets-changed"));
   setActive(openId ?? activeId);
 }
-// Sheets changed elsewhere (e.g. two spellings of a pupil merged in Report Cards).
+// Sheets changed elsewhere (e.g. two spellings of a student merged in Report Cards).
 export function sheetsEdited() {
   try {
     localStorage.setItem(KEY, JSON.stringify(sheets));
@@ -119,7 +119,7 @@ function renderList() {
           (s) => `<li>
             <button type="button" class="sheet-item${s.id === activeId ? " on" : ""}" data-id="${s.id}">
               <span class="sheet-item-title">${esc(sheetTitle(s))}</span>
-              <span class="mono small">${esc(s.term)} · ${esc(s.session)} · ${s.students.length} pupil${s.students.length === 1 ? "" : "s"}</span>
+              <span class="mono small">${esc(s.term)} · ${esc(s.session)} · ${s.students.length} student${s.students.length === 1 ? "" : "s"}</span>
             </button>
           </li>`,
         )
@@ -152,7 +152,7 @@ function renderEditor() {
   if (!s) {
     editor.innerHTML = `<div class="sc-empty">
       <h2>Start a score sheet</h2>
-      <p>Make one sheet for each class and subject, e.g. <b>Primary 4 · Mathematics</b>. Add the pupils’ names once and type in their test and exam scores as they come.</p>
+      <p>Make one sheet for each class and subject, e.g. <b>JSS 1 · Mathematics</b>. Add the students’ names once and type in their test and exam scores as they come.</p>
       <p>Results already on paper? <b>Read a paper sheet</b> makes the sheets from a photo.</p>
       <div class="sc-empty-btns">
         <button type="button" class="tidy-btn" data-act="new">+ New sheet</button>
@@ -179,7 +179,7 @@ function renderEditor() {
         <h2>${esc(sheetTitle(s))}</h2>
         <div class="sc-card-actions">
           <button type="button" class="mini send" data-act="send" aria-expanded="false" aria-controls="sendPanel">Send sheet ↗</button>
-          <button type="button" class="mini" data-act="dup" title="A new sheet for this class with the same pupils, ready for the next subject">New subject, same pupils</button>
+          <button type="button" class="mini" data-act="dup" title="A new sheet for this class with the same pupils, ready for the next subject">New subject, same students</button>
           <button type="button" class="mini danger" data-act="delsheet">Delete sheet</button>
         </div>
       </div>
@@ -196,7 +196,7 @@ function renderEditor() {
       </div>
       <div class="meta-grid">
         ${metaField("School", "school", s.school)}
-        ${metaField("Class", "className", s.className, 'placeholder="e.g. Primary 4A"')}
+        ${metaField("Class", "className", s.className, 'placeholder="e.g. JSS 1"')}
         ${metaField("Subject", "subject", s.subject, 'placeholder="e.g. Mathematics"')}
         <label class="field"><span class="mono small">Term</span>
           <select data-meta="term">${TERMS.map((t) => `<option${t === s.term ? " selected" : ""}>${t}</option>`).join("")}</select>
@@ -219,7 +219,7 @@ function renderEditor() {
           <thead>
             <tr>
               <th class="num">S/N</th>
-              <th class="name">Pupil’s name</th>
+              <th class="name">Student’s name</th>
               ${s.columns.map((c) => `<th class="score">${esc(c.name)}<small>/${c.max}</small></th>`).join("")}
               <th class="calc">Total<small>/${s.columns.reduce((a, c) => a + (Number(c.max) || 0), 0)}</small></th>
               <th class="calc">Grade</th>
@@ -232,7 +232,7 @@ function renderEditor() {
         </table>
       </div>
       <div class="add-row">
-        <button type="button" class="add-opt" data-act="addrow">+ Add pupil</button>
+        <button type="button" class="add-opt" data-act="addrow">+ Add student</button>
         <details class="bulk">
           <summary class="add-opt">Paste a list of names</summary>
           <textarea id="bulkNames" rows="6" placeholder="One name per line&#10;Adaeze Okafor&#10;Tunde Bello&#10;…"></textarea>
@@ -242,7 +242,7 @@ function renderEditor() {
           s.students.length
             ? `<details class="bulk rapid" id="rapid">
           <summary class="add-opt">Type scores fast</summary>
-          <p class="rapid-how">One line per pupil, in the order of the list: <b>${s.columns.map((c) => esc(c.name)).join(" ")}</b>, with spaces between. Add the total from the paper at the end and it’s checked for you. Type <b>-</b> for a missing score.</p>
+          <p class="rapid-how">One line per student, in the order of the list: <b>${s.columns.map((c) => esc(c.name)).join(" ")}</b>, with spaces between. Add the total from the paper at the end and it’s checked for you. Type <b>-</b> for a missing score.</p>
           <label class="field compact rapid-start"><span class="mono small">Start from</span>
             <select id="rapidStart">${s.students.map((st, i) => `<option value="${i}">${i + 1}. ${esc(st.name || "(no name)")}</option>`).join("")}</select>
           </label>
@@ -283,18 +283,18 @@ function renderEditor() {
 function rowHTML(s, st, i) {
   return `<tr data-st="${st.id}">
     <td class="num">${i + 1}</td>
-    <td class="name"><input data-name value="${esc(st.name)}" placeholder="Pupil’s name" aria-label="Pupil ${i + 1} name" /></td>
+    <td class="name"><input data-name value="${esc(st.name)}" placeholder="Student’s name" aria-label="Student ${i + 1} name" /></td>
     ${s.columns
       .map(
         (c) =>
-          `<td class="score"><input data-score="${c.id}" type="number" inputmode="decimal" min="0" max="${c.max}" step="any" value="${st.scores[c.id] ?? ""}" aria-label="${esc(c.name)} for pupil ${i + 1}" /></td>`,
+          `<td class="score"><input data-score="${c.id}" type="number" inputmode="decimal" min="0" max="${c.max}" step="any" value="${st.scores[c.id] ?? ""}" aria-label="${esc(c.name)} for student ${i + 1}" /></td>`,
       )
       .join("")}
     <td class="calc" data-out="total"></td>
     <td class="calc" data-out="grade"></td>
     <td class="calc" data-out="position"></td>
     <td class="calc remark" data-out="remark"></td>
-    <td><button type="button" class="mini row-del" data-act="delrow" aria-label="Remove pupil ${i + 1}">×</button></td>
+    <td><button type="button" class="mini row-del" data-act="delrow" aria-label="Remove student ${i + 1}">×</button></td>
   </tr>`;
 }
 
@@ -319,7 +319,7 @@ function refreshCalcs() {
 function summaryHTML(m) {
   const d = (v) => (v == null ? "–" : fmt(v));
   return `
-    <div><dt>Pupils</dt><dd>${m.count}</dd></div>
+    <div><dt>Students</dt><dd>${m.count}</dd></div>
     <div><dt>Class average</dt><dd>${d(m.average)}</dd></div>
     <div><dt>Highest</dt><dd>${d(m.highest)}</dd></div>
     <div><dt>Lowest</dt><dd>${d(m.lowest)}</dd></div>
@@ -385,7 +385,7 @@ function rapidRows() {
     l.scores.forEach((v, j) => {
       if (v != null && (v < 0 || v > s.columns[j].max)) problems.push(`${s.columns[j].name} is out of ${s.columns[j].max}`);
     });
-    if (!st) problems.push("no pupil left on the list for this line");
+    if (!st) problems.push("no student left on the list for this line");
     return { ...l, st, problems };
   });
 }
@@ -441,7 +441,7 @@ editor.addEventListener("click", (e) => {
     const id = b.closest("tr").dataset.st;
     const st = s.students.find((x) => x.id === id);
     const hasScores = Object.values(st.scores).some((v) => v != null);
-    if (hasScores && !confirm(`Remove ${st.name || "this pupil"} and their scores?`)) return;
+    if (hasScores && !confirm(`Remove ${st.name || "this student"} and their scores?`)) return;
     s.students = s.students.filter((x) => x.id !== id);
     save();
     renderEditor();
@@ -461,7 +461,7 @@ editor.addEventListener("click", (e) => {
     save();
     renderEditor();
     const msg = editor.querySelector(".table-hint");
-    if (msg) msg.textContent = `Filled in scores for ${n} pupil${n === 1 ? "" : "s"}. Check them against the paper.`;
+    if (msg) msg.textContent = `Filled in scores for ${n} student${n === 1 ? "" : "s"}. Check them against the paper.`;
   } else if (act === "bulk") {
     const names = $("bulkNames")
       .value.split("\n")
@@ -482,7 +482,7 @@ editor.addEventListener("click", (e) => {
     save();
     renderEditor();
   } else if (act === "dup") {
-    // Same class, pupils and columns, blank scores: for the next subject.
+    // Same class, students and columns, blank scores: for the next subject.
     const copy = newSheet(s);
     copy.students = s.students.map((st) => ({ id: uid(), name: st.name, scores: {} }));
     sheets.push(copy);
@@ -570,7 +570,7 @@ function printSheet(s) {
     </table>
     <table class="p-table">
       <thead><tr>
-        <th>S/N</th><th class="l">Pupil’s name</th>
+        <th>S/N</th><th class="l">Student’s name</th>
         ${s.columns.map((c) => `<th>${esc(c.name)}<br /><small>(${c.max})</small></th>`).join("")}
         <th>Total<br /><small>(${summary.maxTotal})</small></th><th>Grade</th><th>Position</th><th class="l">Remark</th>
       </tr></thead>
@@ -587,7 +587,7 @@ function printSheet(s) {
     </table>
     <div class="p-foot">
       <table class="p-summary">
-        <tr><th>No. of pupils</th><td>${summary.count}</td><th>Class average</th><td>${d(summary.average)}</td></tr>
+        <tr><th>No. of students</th><td>${summary.count}</td><th>Class average</th><td>${d(summary.average)}</td></tr>
         <tr><th>Highest score</th><td>${d(summary.highest)}</td><th>Lowest score</th><td>${d(summary.lowest)}</td></tr>
         <tr><th>Passed (${PASS_MARK}% and above)</th><td colspan="3">${summary.scored ? `${summary.passed} of ${summary.scored}` : "–"}</td></tr>
       </table>

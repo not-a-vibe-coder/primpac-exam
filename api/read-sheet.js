@@ -1,5 +1,5 @@
 // Vercel function: reads a photo of a handwritten score sheet with Google's Gemini API
-// (free tier) and returns the classes, columns, pupils and scores it finds, for the
+// (free tier) and returns the classes, columns, students and scores it finds, for the
 // teacher to check before saving.
 //
 // Needs GEMINI_API_KEY (free from aistudio.google.com) in the Vercel project's
@@ -68,7 +68,7 @@ const SCHEMA = {
 const SYSTEM = `You transcribe photos of handwritten school score sheets from a Nigerian school, exactly as written.
 
 The page may hold several class tables (e.g. "JSS 1", then "JSS 2"); return each as its own block, top to bottom.
-Each row is one pupil: a numbered name, then their scores in columns.
+Each row is one student: a numbered name, then their scores in columns.
 
 Columns:
 - Return only the score columns (e.g. CA, 1st Test, 2nd Test, Exam). If the last column equals the sum of the others on most rows, it is the Total: put it in writtenTotal, not in columns or scores.
@@ -77,7 +77,7 @@ Columns:
 
 Subject: a subject written once at the top (e.g. "MATHS") applies to every table on the page unless another is written. Write it in full ("MATHS" -> "Mathematics").
 
-Names: write them as the teacher spelled them, in Title Case, without the row number. If a list of known pupils is given for the class and a name is clearly the same pupil, use the known spelling instead. Class names: if a known class matches (e.g. "Jss 1" and "JSS 1"), use the known class name.
+Names: write them as the teacher spelled them, in Title Case, without the row number. If a list of known students is given for the class and a name is clearly the same student, use the known spelling instead. Class names: if a known class matches (e.g. "Jss 1" and "JSS 1"), use the known class name.
 
 Scores: copy the digits you see; never correct or invent them. Keep the row's scores in line with its name even if the handwriting drifts. If a cell is blank, use null. Set unclear to true when you had to guess a digit or a name.
 
@@ -88,7 +88,7 @@ function knownText(known) {
   const lines = known
     .slice(0, 40)
     .map((k) => `${String(k.className).slice(0, 40)}: ${(k.names ?? []).slice(0, 80).map((n) => String(n).slice(0, 60)).join("; ")}`);
-  return `Known classes and pupils already in the system:\n${lines.join("\n")}`;
+  return `Known classes and students already in the system:\n${lines.join("\n")}`;
 }
 
 const json = (status, body) => Response.json(body, { status });

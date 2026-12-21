@@ -93,7 +93,7 @@ function renderStart() {
       </div>
       <details class="ph-typed"${pastedText ? " open" : ""}>
         <summary><b>Paste typed results instead</b> <span class="mono small">no photo reading needed</span></summary>
-        <p class="mono small">One block per class and subject. A heading line with “|”, then one pupil per line:
+        <p class="mono small">One block per class and subject. A heading line with “|”, then one student per line:
         name, then CA, Exam and the total from the paper, e.g. “pacific pleasance: 30 60 90”. A line on its own like “JSS 1 Mathematics” or just “English” starts a new subject. “abs” for absent, “?” after a number you weren’t sure of.</p>
         <pre class="ph-example">JSS 1 Mathematics
 pacific pleasance: 30 60 90
@@ -304,7 +304,7 @@ async function readOne(i) {
 const BADGE = {
   same: ["ok", "on the class list"],
   fuzzy: ["near", "matched to the class list"],
-  new: ["new", "new pupil"],
+  new: ["new", "new student"],
 };
 
 function rowState(r) {
@@ -352,7 +352,7 @@ function draftHTML(d, di) {
       <label class="ph-inc"><input type="checkbox" data-f="include" ${d.include ? "checked" : ""} /> Save</label>
       <label class="field compact"><span class="mono small">Class</span><input data-f="className" value="${esc(d.className)}" placeholder="e.g. JSS 1" /></label>
       <label class="field compact"><span class="mono small">Subject</span><input data-f="subject" value="${esc(d.subject)}" placeholder="e.g. Mathematics" /></label>
-      <span class="mono small ph-count">${d.rows.length} pupils${bad ? ` · <b class="ph-warn">${bad} don’t add up</b>` : ""} ·
+      <span class="mono small ph-count">${d.rows.length} students${bad ? ` · <b class="ph-warn">${bad} don’t add up</b>` : ""} ·
         ${d.photo < 0 ? "pasted" : `<a href="${photos[d.photo]?.url ?? "#"}" target="_blank" rel="noopener">photo ${d.photo + 1}</a>`}</span>
       <button type="button" class="mini" data-a="toggle">${d.open ? "Hide" : "Show"}</button>
     </div>`;
@@ -510,7 +510,7 @@ body.addEventListener("click", (e) => {
     opts.session = $("phSession")?.value.trim() || opts.session;
     opts.subject = $("phSubject")?.value.trim() ?? opts.subject;
     const { blocks, problems } = parsePasted(pastedText);
-    if (!blocks.length) return alert("No pupils and scores were found. Check it follows the example: a heading line with “|”, then one pupil per line.");
+    if (!blocks.length) return alert("No students and scores were found. Check it follows the example: a heading line with “|”, then one student per line.");
     const known = [];
     for (const b of blocks) {
       known.push(...blocksToDrafts([b], [...getSheets(), ...draftSheets(known, opts.term, opts.session)], opts));
@@ -565,7 +565,7 @@ function save() {
     if (r.created) created.push(r.sheet);
     openId ??= r.sheet.id;
     lines.push(
-      `${r.sheet.className} · ${r.sheet.subject}: ${r.created ? "new sheet" : "updated"}, ${r.filled} pupil${r.filled === 1 ? "" : "s"}${
+      `${r.sheet.className} · ${r.sheet.subject}: ${r.created ? "new sheet" : "updated"}, ${r.filled} student${r.filled === 1 ? "" : "s"}${
         r.added && !r.created ? ` (${r.added} new)` : ""
       }`,
     );

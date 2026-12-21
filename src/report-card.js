@@ -1,4 +1,4 @@
-// One pupil's report card: a plain snapshot of their results, the card's layout (used for
+// One student's report card: a plain snapshot of their results, the card's layout (used for
 // the on-screen preview, printing, the saved image and the parent's link, so a restyle
 // here changes all four), saving it as an image, and the page a parent sees when they
 // open a result link.
@@ -139,7 +139,7 @@ export function reportHTML(d) {
         <th>${esc(short(d.term))} total<small>100%</small></th><th>Grade</th><th>Pos.</th><th class="l">Teacher’s comment</th>
       </tr></thead>
       <tbody>${d.rows
-        .filter((r) => !r.none) // subjects the pupil doesn't take (SSS electives) are left off
+        .filter((r) => !r.none) // subjects the student doesn't take (SSS electives) are left off
         .map((r) => {
           return `<tr>
             <td class="l">${esc(r.s)}</td>

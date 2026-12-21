@@ -78,7 +78,7 @@ export function findLinkData(text) {
 
 export const hashData = (hash) => (hash.startsWith(`#${PREFIX}`) ? hash.slice(1 + PREFIX.length) : null);
 
-// ---------------- Result links (one pupil's report card) ----------------
+// ---------------- Result links (one student's report card) ----------------
 // The finished report card's data, compressed after "#r=", for sending to a parent.
 const RESULT = "r=";
 

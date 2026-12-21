@@ -1,4 +1,4 @@
-// Getting paper results into sheets: matching handwritten names to pupils already in the
+// Getting paper results into sheets: matching handwritten names to students already in the
 // system, checking rows against the total written on paper, turning what was read into
 // sheets, and the rapid-typing box. Pure functions only (tested with bun, no page needed).
 
@@ -46,7 +46,7 @@ export function nameSimilarity(a, b) {
   return left.length ? 0.85 : 0.95;
 }
 
-// The known pupil a written name is, or null when none fits or two fit equally well
+// The known student a written name is, or null when none fits or two fit equally well
 // (e.g. "Badmus" when the class has both "Badmus Tolu" and "Badmus Ade").
 export function matchName(name, roster) {
   let best = null;
@@ -92,7 +92,7 @@ function classSheets(sheets, className, term, session) {
     .sort((a, b) => b.updated - a.updated);
 }
 
-// Every pupil name known for a class this term (from all its subject sheets).
+// Every student name known for a class this term (from all its subject sheets).
 export function classRoster(sheets, className, term, session) {
   const seen = new Map();
   for (const s of classSheets(sheets, className, term, session))
@@ -100,7 +100,7 @@ export function classRoster(sheets, className, term, session) {
   return [...seen.values()];
 }
 
-// The class names and pupils to send along with a photo, so the reader can use known spellings.
+// The class names and students to send along with a photo, so the reader can use known spellings.
 export function knownForPhoto(sheets, term, session) {
   const byClass = new Map();
   for (const s of sheets) {
@@ -146,7 +146,7 @@ export function blocksToDrafts(blocks, sheets, { term, session, subject = "" }) 
 }
 
 // Save a checked draft: fill the matching sheet if there is one (same class, subject, term,
-// session), otherwise make a new one that starts with the class's full list of pupils.
+// session), otherwise make a new one that starts with the class's full list of students.
 // `make(from)` builds an empty sheet; `uid()` makes ids. Returns { sheet, created, added, filled }.
 export function applyDraft(draft, sheets, { term, session, school, make, uid }) {
   const sameClass = classSheets(sheets, draft.className, term, session);
@@ -191,7 +191,7 @@ export function applyDraft(draft, sheets, { term, session, school, make, uid }) 
 }
 
 // ---------------- Rapid typing ----------------
-// One pupil per line, scores in column order: "25 28", "25, 28, 53", "abs 40".
+// One student per line, scores in column order: "25 28", "25, 28, 53", "abs 40".
 // A line with one number more than there are columns has its last number read as the
 // written total, and is checked against the sum.
 export function parseRapid(text, columnCount) {
@@ -236,7 +236,7 @@ export function draftSheets(drafts, term, session) {
     }));
 }
 
-// Pupils in one class who are probably the same child spelt two ways: the names are alike
+// Students in one class who are probably the same child spelt two ways: the names are alike
 // and they never have a score in the same subject. Each pair is [keep, other], keeping the
 // spelling with more subjects.
 export function likelySame(pupils) {
@@ -267,7 +267,7 @@ function tidyName(n) {
 //   1. Pacific Pleasance 25 50 75
 //   2. Adebayo Samuel 30 41? 71
 // A header line has "|" (or starts with "#"): class | subject | columns with their "out of".
-// Pupil lines: an optional row number, the name, then the scores. One number more than the
+// Student lines: an optional row number, the name, then the scores. One number more than the
 // columns is the total written on paper (checked). "abs" or "-" is a blank, "?" after a
 // number marks it hard to read. Returns blocks shaped like the photo reader's.
 export function parsePasted(text) {
