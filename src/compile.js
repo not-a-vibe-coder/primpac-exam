@@ -46,7 +46,7 @@ const ORDER = [
   "chemistry",
   "physics",
   "phe|p h e|physical and health education",
-  "information technology|computer|computer studies|ict",
+  "information technology|computer|computer studies|computer science|ict|digital technology|digital technologies",
   "yoruba|igbo|hausa|nigerian language|nigerian languages",
   "home economics",
   "economics",
