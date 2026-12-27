@@ -3,7 +3,7 @@
 // here changes all four), saving it as an image, and the page a parent sees when they
 // open a result link.
 
-import { esc, ordinal, fmt, printNow, slug, GRADES } from "./scores.js";
+import { esc, ordinal, fmt, printNow, slug, GRADES, getSheets } from "./scores.js";
 import { SCHOOL } from "./crest.js";
 import { autoComment } from "./compile.js";
 import { resultLink, decodeResult, resultHash } from "./share.js";
@@ -297,6 +297,8 @@ async function openFromHash() {
   }
   document.body.classList.add("viewing-result");
   view.hidden = false;
+  // Parents only see the result; the way into the school's pages is for teachers on their own device.
+  $("rvBack").hidden = !getSheets().length;
   $("rvTitle").textContent = "Opening result…";
   $("rvSub").textContent = "";
   try {
