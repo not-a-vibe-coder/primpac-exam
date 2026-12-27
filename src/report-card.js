@@ -4,7 +4,7 @@
 // open a result link.
 
 import { esc, ordinal, fmt, printNow, slug, GRADES } from "./scores.js";
-import { crestSVG, SCHOOL } from "./crest.js";
+import { SCHOOL } from "./crest.js";
 import { autoComment } from "./compile.js";
 import { resultLink, decodeResult, resultHash } from "./share.js";
 
@@ -108,7 +108,6 @@ export function reportHTML(d) {
   };
   return `<article class="p-report rcd">
     <header class="rcd-head">
-      ${crestSVG({ size: 76 })}
       <div class="rcd-school">
         <h1>${esc(SCHOOL.name)}</h1>
         <p>${esc(SCHOOL.address)}</p>

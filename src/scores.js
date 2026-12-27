@@ -1,7 +1,7 @@
 // Score Sheets: per class/subject records of test and exam scores, with totals, grades,
 // positions and a print layout. Everything is saved in this browser's localStorage.
 
-import { crestSVG, SCHOOL } from "./crest.js";
+import { SCHOOL } from "./crest.js";
 import { GRADES, PASS_MARK, TERMS, esc, ordinal, fmt, gradeFor, compute } from "./grading.js";
 import { sheetLink, decodeLinkData, findLinkData, hashData } from "./share.js";
 import { parseRapid } from "./intake.js";
@@ -546,7 +546,6 @@ function orderedRows(s) {
 
 export function printHeader(school, subtitle) {
   return `<header class="p-head">
-      <div class="p-crest">${crestSVG({ size: 46 })}</div>
       <div>
         <h1>${esc(school || SCHOOL.name)}</h1>
         <p>${subtitle}</p>

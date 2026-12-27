@@ -2721,7 +2721,7 @@ body.viewing-result {
 }
 .rcd-head {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: 14pt;
   padding-bottom: 8pt;
