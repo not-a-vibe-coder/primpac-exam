@@ -26,25 +26,41 @@ const slug = (name) =>
 const randomDigits = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
 const randomKey = () => [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
+// The store's credentials: Vercel adds BLOB_READ_WRITE_TOKEN (or a custom-prefixed copy of it)
+// or, for newer stores, BLOB_STORE_ID with the deployment's own sign-in (OIDC).
+function credentials() {
+  const env = process.env;
+  if (env.BLOB_READ_WRITE_TOKEN) return {};
+  const token = Object.values(env).find((v) => typeof v === "string" && v.startsWith("vercel_blob_rw_"));
+  if (token) return { token };
+  if (env.BLOB_STORE_ID) return {};
+  const storeKey = Object.keys(env).find((k) => /BLOB.*STORE_ID$|STORE_ID$/.test(k) && /^store_/.test(env[k] ?? ""));
+  if (storeKey) return { storeId: env[storeKey] };
+  return null;
+}
+// Names (never values) of settings that look like storage, to help set-up.
+const storageNames = () => Object.keys(process.env).filter((k) => /BLOB|STORE/i.test(k)).sort();
+
 async function read(id) {
-  const res = await get(path(id), { access: "private", useCache: false });
+  const res = await get(path(id), { access: "private", useCache: false, ...credentials() });
   if (!res?.stream) return null;
   return JSON.parse(await new Response(res.stream).text());
 }
 
-const ready = () => !!process.env.BLOB_READ_WRITE_TOKEN;
+const ready = () => credentials() !== null;
+const notReady = () => json(503, { error: "setup", found: storageNames() });
 
 // A parent opening a link.
 export async function GET(request) {
   const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!ID.test(id)) return json(404, { error: "missing" });
-  if (!ready()) return json(503, { error: "setup" });
+  if (!ready()) return notReady();
   try {
     const saved = await read(id);
     return saved?.data ? json(200, { data: saved.data }) : json(404, { error: "missing" });
   } catch (err) {
     console.error(err);
-    return json(502, { error: "store" });
+    return json(502, { error: "store", detail: String(err?.message ?? err).slice(0, 200) });
   }
 }
 
@@ -53,7 +69,7 @@ export async function GET(request) {
 export async function POST(request) {
   const code = process.env.PRIMPAC_CODE;
   if (code && request.headers.get("x-primpac-code") !== code) return json(401, { error: "code" });
-  if (!ready()) return json(503, { error: "setup" });
+  if (!ready()) return notReady();
 
   const raw = await request.text();
   if (raw.length > MAX_BYTES) return json(413, { error: "big" });
@@ -86,10 +102,11 @@ export async function POST(request) {
       addRandomSuffix: false,
       allowOverwrite: true,
       contentType: "application/json",
+      ...credentials(),
     });
     return json(200, { id: useId, key: useKey });
   } catch (err) {
     console.error(err);
-    return json(502, { error: "store" });
+    return json(502, { error: "store", detail: String(err?.message ?? err).slice(0, 200) });
   }
 }
