@@ -212,7 +212,63 @@ export async function saveImage(d, { share = true } = {}) {
   return "saved";
 }
 
-export const linkFor = (d) => resultLink(d);
+// ---------------- Short links ----------------
+// primpac-exam.vercel.app/pacific-pleasance-482913: the result is saved online (api/result.js)
+// and the link carries only a name and a number. Each student keeps the same link, so sharing
+// again after a correction updates what the parent sees. If saving online isn't set up, the
+// long link (the result packed into the link itself) is used instead.
+const LINKS_KEY = "pq.links";
+const store = {
+  get(k) {
+    try {
+      return JSON.parse(localStorage.getItem(k) ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch {}
+  },
+};
+let shortOff = false; // saving online failed this session: don't keep trying for every student
+
+async function shortLink(d, ref) {
+  const links = store.get(LINKS_KEY) ?? {};
+  const mine = links[ref] ?? {};
+  const send = () =>
+    fetch("/api/result", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-primpac-code": localStorage.getItem("pq.photoCode") ?? "" },
+      body: JSON.stringify({ data: d, id: mine.id, key: mine.key }),
+    });
+  let res = await send();
+  if (res.status === 401) {
+    const code = prompt("Enter the school’s code to make result links:");
+    if (!code) throw new Error("code");
+    localStorage.setItem("pq.photoCode", code.trim());
+    res = await send();
+  }
+  const out = await res.json().catch(() => null);
+  if (!res.ok || !out?.id) throw new Error(out?.error || "store");
+  links[ref] = { id: out.id, key: out.key };
+  store.set(LINKS_KEY, links);
+  return `${location.origin}/${out.id}`;
+}
+
+// `ref` names the student (class group + student) so they keep one link.
+export async function linkFor(d, ref) {
+  if (ref && !shortOff) {
+    try {
+      return await shortLink(d, ref);
+    } catch (err) {
+      if (err.message !== "code") shortOff = true;
+      console.warn("Short links unavailable, using a long link:", err.message);
+    }
+  }
+  return resultLink(d);
+}
 export const whatsappText = (d, link) => `${d.name}'s ${d.term} result (${d.className}, ${d.session}): ${link}`;
 
 export function printCard(d) {
@@ -224,16 +280,28 @@ export function printCard(d) {
 const view = $("resultView");
 let shown = null;
 
+const SHORT = /^\/([a-z0-9]+(?:-[a-z0-9]+)*-\d{6})\/?$/;
+
+async function loadShort(id) {
+  const res = await fetch(`/api/result?id=${encodeURIComponent(id)}`);
+  const out = await res.json().catch(() => null);
+  if (!res.ok || !out?.data) throw new Error("missing");
+  return out.data;
+}
+
 async function openFromHash() {
   const data = resultHash(location.hash);
-  if (!data) {
+  const short = !data && location.pathname.match(SHORT)?.[1];
+  if (!data && !short) {
     if (document.body.classList.contains("viewing-result")) closeView();
     return;
   }
   document.body.classList.add("viewing-result");
   view.hidden = false;
+  $("rvTitle").textContent = "Opening result…";
+  $("rvSub").textContent = "";
   try {
-    shown = await decodeResult(data);
+    shown = short ? await loadShort(short) : await decodeResult(data);
     $("rvTitle").textContent = `${shown.name} · ${shown.className}`;
     $("rvSub").textContent = `${shown.term} · ${shown.session}`;
     $("rvPaper").innerHTML = reportHTML(shown);
@@ -242,7 +310,9 @@ async function openFromHash() {
   } catch {
     shown = null;
     $("rvTitle").textContent = "This result link can’t be opened";
-    $("rvSub").textContent = "Part of it may have been cut off when it was copied. Ask the school to send it again.";
+    $("rvSub").textContent = short
+      ? "Check the link was copied in full, or ask the school to send it again."
+      : "Part of it may have been cut off when it was copied. Ask the school to send it again.";
     $("rvPaper").innerHTML = "";
   }
 }
@@ -284,7 +354,8 @@ view.addEventListener("click", async (e) => {
 });
 $("rvBack").addEventListener("click", () => {
   closeView();
-  location.hash = "#reports";
+  if (location.pathname !== "/") location.href = "/#reports";
+  else location.hash = "#reports";
 });
 
 window.addEventListener("hashchange", openFromHash);

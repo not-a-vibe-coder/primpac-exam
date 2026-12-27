@@ -57,10 +57,8 @@ const ORDER = [
   "irs|i r s|islamic religious studies",
   "further mathematics|further maths|f maths",
   "accounting|financial accounting",
-  "social studies",
-  "social and citizenship|social and citizenship studies",
-  "civic education",
-  "citizenship and heritage|citizenship and heritage studies|citizenship heritage",
+  "social studies|social and citizenship|social and citizenship studies",
+  "civic education|citizenship and heritage|citizenship and heritage studies|citizenship heritage",
   "security education",
   "french|french language",
   "arabic|arabic language",
@@ -76,6 +74,13 @@ export function subjectRank(name) {
   const k = String(name ?? "").toLowerCase().replace(/[^a-z]+/g, " ").replace(/\s+/g, " ").trim();
   const i = ORDER.findIndex((alts) => alts.includes(k));
   return i < 0 ? ORDER.length : i;
+}
+
+// Subjects that fill the same place (Computer Science / Digital Technology / ICT; Civic /
+// Citizenship and Heritage) share one key, so one isn't reported missing for having the other.
+export function subjectKey(name) {
+  const i = subjectRank(name);
+  return i < ORDER.length ? `#${i}` : String(name ?? "").trim().toLowerCase();
 }
 
 export function compile(group) {

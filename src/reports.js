@@ -15,7 +15,7 @@ import {
   download,
   sheetsEdited,
 } from "./scores.js";
-import { nameKey } from "./compile.js";
+import { nameKey, subjectKey, classKey } from "./compile.js";
 import { likelySame } from "./intake.js";
 import { groups as groupSheets, compile, autoComment } from "./compile.js";
 import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard, AFFECTIVE, PSYCHOMOTOR } from "./report-card.js";
@@ -133,11 +133,14 @@ function schoolData(gs) {
   for (const x of classes) {
     const k = section(x.g.className);
     if (!bySection.has(k)) bySection.set(k, new Map());
-    for (const sub of x.c.subjects) bySection.get(k).set(sub.name.trim().toLowerCase(), sub.name);
+    for (const sub of x.c.subjects) if (!bySection.get(k).has(subjectKey(sub.name))) bySection.get(k).set(subjectKey(sub.name), sub.name);
   }
+  const notTaken = (settings._notTaken ??= {});
   for (const x of classes) {
-    const have = new Set(x.c.subjects.map((sub) => sub.name.trim().toLowerCase()));
-    x.notYet = [...bySection.get(section(x.g.className))].filter(([k]) => !have.has(k)).map(([, n]) => n);
+    const have = new Set(x.c.subjects.map((sub) => subjectKey(sub.name)));
+    x.notYet = [...bySection.get(section(x.g.className))]
+      .filter(([k]) => !have.has(k) && !notTaken[`${classKey(x.g.className)}|${k}`])
+      .map(([k, n]) => ({ k, n }));
     x.same = likelySame(x.c.pupils);
   }
   return { terms, classes };
@@ -170,7 +173,12 @@ function schoolView(gs) {
           ? `<div class="rc-warn">${
               notYet.length
                 ? `<div><b>Sheets that may be missing</b> (other classes in the same section have them):<ul class="gap-list">${notYet
-                    .map((x) => `<li><b>${esc(x.g.className)}</b>: ${x.notYet.map(esc).join(", ")}</li>`)
+                    .map(
+                      (x) =>
+                        `<li><b>${esc(x.g.className)}</b>: ${x.notYet
+                          .map((m) => `${esc(m.n)} <button type="button" class="mini" data-act="notTaken" data-nt="${esc(`${classKey(x.g.className)}|${m.k}`)}" title="This class doesn’t take ${esc(m.n)}">not taken</button>`)
+                          .join(" ")}</li>`,
+                    )
                     .join("")}</ul></div>`
                 : ""
             }${
@@ -450,6 +458,11 @@ root.addEventListener("click", (e) => {
     return;
   }
   if (b.dataset.act === "schoolLinks" || b.dataset.act === "schoolPrint") return schoolAction(b);
+  if (b.dataset.act === "notTaken") {
+    (settings._notTaken ??= {})[b.dataset.nt] = true;
+    saveSettings();
+    return render();
+  }
   const cur = current();
   if (!cur) return;
   const { g, c, st } = cur;
@@ -506,7 +519,7 @@ root.addEventListener("click", (e) => {
     }
     // Open WhatsApp straight away (before any await) so phones don't block the new tab.
     const wa = act === "waResult" ? window.open("", "_blank") : null;
-    linkFor(d).then(async (link) => {
+    linkFor(d, `${g.key}|${p.key}`).then(async (link) => {
       if (wa) {
         wa.location.href = `https://wa.me/?text=${encodeURIComponent(whatsappText(d, link))}`;
         return;
@@ -519,7 +532,7 @@ root.addEventListener("click", (e) => {
     const label = b.textContent;
     b.textContent = "Making links…";
     Promise.all(
-      c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(g, c, st, p))}`),
+      c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(g, c, st, p), `${g.key}|${p.key}`)}`),
     ).then(async (lines) => {
       await copyText(lines.join("\n\n"));
       b.textContent = `Copied ${lines.length} links ✓`;
@@ -570,7 +583,7 @@ async function schoolAction(b) {
   let n = 0;
   for (const x of classes) {
     const lines = await Promise.all(
-      x.c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(x.g, x.c, x.st, p))}`),
+      x.c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(x.g, x.c, x.st, p), `${x.g.key}|${p.key}`)}`),
     );
     n += lines.length;
     if (lines.length) blocks.push(`*${x.g.className}*\n\n${lines.join("\n\n")}`);
