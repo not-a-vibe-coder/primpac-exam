@@ -287,7 +287,10 @@ function groupView(g) {
   const c = compile(g);
   const st = groupSettings(g.key);
   const same = new Set(likelySame(c.pupils).flat().map((p) => p.key));
-  const gaps = c.pupils.filter((p) => p.missing.length && !same.has(p.key));
+  // SSS students choose their subjects, so a subject without a score is normal there; in JSS
+  // everyone takes everything, so a gap usually means a misspelt name or a missing score.
+  const electives = section(g.className).startsWith("s");
+  const gaps = electives ? [] : c.pupils.filter((p) => p.missing.length && !same.has(p.key));
 
   const warnings = [
     ...c.duplicates.map((s) => `${esc(s)} was uploaded more than once; using the newest copy.`),
