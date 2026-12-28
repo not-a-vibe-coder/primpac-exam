@@ -75,7 +75,6 @@ export function snapshot(g, c, st, p) {
     ht: st.headTeacher || "",
     nt: st.nextTerm || "",
     sx: st.sex?.[k] || guessSex(p.name),
-    att: [Number(st.daysOpened) || null, st.present?.[k] === undefined || st.present[k] === "" ? null : Number(st.present[k])],
     tr: traits.some(Boolean) ? [...AFFECTIVE, ...PSYCHOMOTOR].map((_, i) => traits[i] || "-").join("") : "",
   };
 }
@@ -101,8 +100,6 @@ function traitsHTML(d) {
 export function reportHTML(d) {
   const cols = d.columns;
   const [badge, stage] = level(d.className);
-  const [opened, present] = d.att ?? [];
-  const attendance = present != null ? (opened ? `${present} of ${opened} days` : `${present} days`) : "–";
   const colHead = (name, i) => {
     const label = /^c\.?\s?a\.?$/i.test(name) || /continuous/i.test(name) ? "C.A." : name;
     return `<th>${esc(label)}${d.cm?.[i] ? `<small>${d.cm[i]}%</small>` : ""}</th>`;
@@ -122,7 +119,6 @@ export function reportHTML(d) {
       <div class="wide"><span>Name (surname first)</span><b>${esc(d.name)}</b></div>
       <div><span>Class</span><b>${esc(d.className)}</b></div>
       <div><span>Sex</span><b>${esc(d.sx) || "–"}</b></div>
-      <div><span>Attendance</span><b>${attendance}</b></div>
     </section>
 
     <section class="rcd-stats">

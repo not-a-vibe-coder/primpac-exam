@@ -2781,7 +2781,7 @@ body.viewing-result {
 }
 .rcd-pupil {
   display: grid;
-  grid-template-columns: 2.2fr 1fr 0.8fr 1.2fr;
+  grid-template-columns: 2.4fr 1fr 1fr;
   border: 0.75pt solid var(--rule);
   border-top: 0;
 }

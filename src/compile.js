@@ -160,12 +160,13 @@ export function compile(group) {
 
 export function autoComment(avg) {
   if (avg == null) return "";
-  if (avg >= 70) return "An excellent result. Keep it up!";
-  if (avg >= 60) return "A very good performance. Keep working hard.";
-  if (avg >= 50) return "A good result, with room to do even better.";
-  if (avg >= 45) return "A fair result. More effort is needed next term.";
-  if (avg >= 40) return "Passed, but needs to work much harder.";
-  return "Below expectation. Needs extra support and serious effort.";
+  // Always encouraging: praise what went well, and point to next term with confidence.
+  if (avg >= 75) return "A brilliant term! You are hardworking and focused. Keep shining.";
+  if (avg >= 65) return "A very good performance. Your hard work is paying off; keep it up.";
+  if (avg >= 55) return "Good work this term. Keep putting in the effort and you will go even higher.";
+  if (avg >= 45) return "You are making progress. Stay focused and keep practising; better results are ahead.";
+  if (avg >= 40) return "You can do much more. Keep trying, ask questions in class, and you will improve.";
+  return "Don’t be discouraged. With steady effort and support, you will do better next term. We are proud of every step you take.";
 }
 
 // The principal's comment, written from the student's own results and always encouraging:

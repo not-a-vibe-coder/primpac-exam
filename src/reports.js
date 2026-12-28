@@ -320,7 +320,6 @@ function groupView(g) {
       <div class="meta-grid rc-settings">
         <label class="field"><span class="mono small">Next term begins</span><input data-setting="nextTerm" value="${esc(st.nextTerm)}" placeholder="e.g. Monday 12 January 2027" /></label>
         <label class="field"><span class="mono small">Principal</span><input data-setting="headTeacher" value="${esc(st.headTeacher)}" placeholder="Name (optional)" /></label>
-        <label class="field"><span class="mono small">Days school opened this term</span><input data-setting="daysOpened" type="number" min="0" inputmode="numeric" value="${esc(st.daysOpened)}" placeholder="e.g. 62" /></label>
       </div>
     </div>
 
@@ -394,8 +393,6 @@ function pupilPanel(g, c, st) {
         <textarea data-comment="headComments" rows="2">${esc(st.headComments[p.key] ?? principalComment(p))}</textarea></label>
       <label class="field"><span class="mono small">Sex</span>
         <select data-comment="sex">${["", "Male", "Female"].map((v) => `<option value="${v}"${(st.sex[p.key] ?? "") === v ? " selected" : ""}>${v || `Auto${guessSex(p.name) ? ` (${guessSex(p.name)})` : " (not sure)"}`}</option>`).join("")}</select></label>
-      <label class="field"><span class="mono small">Days present${st.daysOpened ? ` (of ${esc(st.daysOpened)})` : ""}</span>
-        <input data-comment="present" type="number" min="0" inputmode="numeric" value="${esc(st.present[p.key] ?? "")}" placeholder="optional" /></label>
     </div>
     <details class="rc-extra"${(st.traits[p.key] ?? []).some(Boolean) ? " open" : ""}>
       <summary>Behaviour &amp; skills grades <span class="mono small muted">optional · A excellent … E no regard</span></summary>
