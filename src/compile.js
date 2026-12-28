@@ -167,3 +167,43 @@ export function autoComment(avg) {
   if (avg >= 40) return "Passed, but needs to work much harder.";
   return "Below expectation. Needs extra support and serious effort.";
 }
+
+// The principal's comment, written from the student's own results and always encouraging:
+// it names their strongest subject and, below the top band, one subject to work on.
+// Two wordings per band, picked by name, so a class's cards don't all read the same.
+export function principalComment(p) {
+  if (p.average == null) return "";
+  const first = (p.name.trim().split(/\s+/)[1] ?? p.name.trim().split(/\s+/)[0] ?? "").replace(/^./, (c) => c.toUpperCase());
+  const scored = p.results.filter((r) => r.scored).map((r) => ({ s: r.subject, pct: r.maxTotal ? (r.row.total / r.maxTotal) * 100 : 0 }));
+  const sorted = [...scored].sort((a, b) => b.pct - a.pct);
+  const best = sorted[0]?.s ?? "your subjects";
+  const weak = sorted.length > 1 ? sorted.at(-1).s : "";
+  const pick = [...p.name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 2;
+  const a = p.average;
+  const lines =
+    a >= 75
+      ? [
+          `An outstanding result, ${first}! Your excellence in ${best} is an inspiration. Keep aiming high.`,
+          `Excellent work, ${first}. You have set a fine example, especially in ${best}. Keep it up!`,
+        ]
+      : a >= 65
+        ? [
+            `A very good term, ${first}. Your work in ${best} shows what you can do. Keep pushing for the top.`,
+            `Well done, ${first}. You did very well in ${best}; with the same effort in ${weak || "every subject"}, you can reach the very top.`,
+          ]
+        : a >= 55
+          ? [
+              `A good effort, ${first}. You did well in ${best}; with a little more focus on ${weak || "your weaker subjects"}, you will do even better.`,
+              `Good work, ${first}. Build on your strength in ${best} and give ${weak || "every subject"} extra attention. Greater results are coming.`,
+            ]
+          : a >= 45
+            ? [
+                `${first}, you have shown real ability in ${best}. Keep working steadily, especially in ${weak || "your weaker subjects"}, and you will improve.`,
+                `A fair term, ${first}. Your effort in ${best} is encouraging; more study in ${weak || "every subject"} will lift your results. We believe in you.`,
+              ]
+            : [
+                `${first}, every term is a fresh start. You did best in ${best}; with hard work and support in ${weak || "every subject"}, we know you can rise.`,
+                `Don’t give up, ${first}. Your effort in ${best} shows you can do it. Work hard, ask for help, and next term will be better. We believe in you.`,
+              ];
+  return lines[pick];
+}

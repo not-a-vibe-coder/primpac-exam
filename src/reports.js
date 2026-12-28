@@ -17,7 +17,8 @@ import {
 } from "./scores.js";
 import { nameKey, subjectKey, classKey } from "./compile.js";
 import { likelySame } from "./intake.js";
-import { groups as groupSheets, compile, autoComment } from "./compile.js";
+import { groups as groupSheets, compile, autoComment, principalComment } from "./compile.js";
+import { guessSex } from "./names.js";
 import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard, AFFECTIVE, PSYCHOMOTOR } from "./report-card.js";
 
 const groups = () => groupSheets(getSheets());
@@ -118,6 +119,23 @@ function render() {
     <div class="sc-editor">${school ? schoolView(gs) : group ? groupView(group) : emptyView()}</div>`;
 }
 
+// Students whose sex can't be told from their given names (Victory, Favour, Blessed…), with
+// one-tap buttons. Everyone else is filled in automatically.
+function sexAsk(list) {
+  const unsure = list.filter(({ st, p }) => !st.sex[p.key] && !guessSex(p.name));
+  if (!unsure.length) return "";
+  return `<div class="rc-sex">
+    <p><b>Boy or girl?</b> Sex is filled in from first names, but these could be either. Tap to set:</p>
+    <ul>${unsure
+      .map(
+        ({ g, p }) => `<li><span>${esc(p.name)}${list.some((x) => x.g !== g) ? ` <span class="mono small muted">${esc(g.className)}</span>` : ""}</span>
+          <button type="button" class="mini" data-act="setSex" data-gk="${esc(g.key)}" data-pk="${esc(p.key)}" data-sex="Male">Male</button>
+          <button type="button" class="mini" data-act="setSex" data-gk="${esc(g.key)}" data-pk="${esc(p.key)}" data-sex="Female">Female</button></li>`,
+      )
+      .join("")}</ul>
+  </div>`;
+}
+
 // ---------------- Whole school ----------------
 let schoolTerm = null; // "term|session" shown on the whole-school page
 
@@ -168,6 +186,7 @@ function schoolView(gs) {
       <label class="field rc-find"><span class="mono small">Find a student</span>
         <input id="rcFind" type="search" placeholder="Type a name, e.g. Pacific" autocomplete="off" /></label>
       <div id="rcFound" class="rc-found"></div>
+      ${sexAsk(classes.flatMap((x) => x.c.pupils.map((p) => ({ g: x.g, st: x.st, p }))))}
       ${
         notYet.length || clashes
           ? `<div class="rc-warn">${
@@ -297,6 +316,7 @@ function groupView(g) {
         )
         .join("")}</div>
       ${warnings.length ? `<div class="rc-warn">${warnings.map((w) => `<div>${w}</div>`).join("")}</div>` : ""}
+      ${sexAsk(c.pupils.map((p) => ({ g, st, p })))}
       <div class="meta-grid rc-settings">
         <label class="field"><span class="mono small">Next term begins</span><input data-setting="nextTerm" value="${esc(st.nextTerm)}" placeholder="e.g. Monday 12 January 2027" /></label>
         <label class="field"><span class="mono small">Principal</span><input data-setting="headTeacher" value="${esc(st.headTeacher)}" placeholder="Name (optional)" /></label>
@@ -371,9 +391,9 @@ function pupilPanel(g, c, st) {
       <label class="field"><span class="mono small">Class teacher’s comment</span>
         <textarea data-comment="teacherComments" rows="2">${esc(st.teacherComments[p.key] ?? autoComment(p.average))}</textarea></label>
       <label class="field"><span class="mono small">Principal’s comment</span>
-        <textarea data-comment="headComments" rows="2" placeholder="Leave blank to write it by hand">${esc(st.headComments[p.key] ?? "")}</textarea></label>
+        <textarea data-comment="headComments" rows="2">${esc(st.headComments[p.key] ?? principalComment(p))}</textarea></label>
       <label class="field"><span class="mono small">Sex</span>
-        <select data-comment="sex">${["", "Male", "Female"].map((v) => `<option value="${v}"${(st.sex[p.key] ?? "") === v ? " selected" : ""}>${v || "–"}</option>`).join("")}</select></label>
+        <select data-comment="sex">${["", "Male", "Female"].map((v) => `<option value="${v}"${(st.sex[p.key] ?? "") === v ? " selected" : ""}>${v || `Auto${guessSex(p.name) ? ` (${guessSex(p.name)})` : " (not sure)"}`}</option>`).join("")}</select></label>
       <label class="field"><span class="mono small">Days present${st.daysOpened ? ` (of ${esc(st.daysOpened)})` : ""}</span>
         <input data-comment="present" type="number" min="0" inputmode="numeric" value="${esc(st.present[p.key] ?? "")}" placeholder="optional" /></label>
     </div>
@@ -458,6 +478,11 @@ root.addEventListener("click", (e) => {
     return;
   }
   if (b.dataset.act === "schoolLinks" || b.dataset.act === "schoolPrint") return schoolAction(b);
+  if (b.dataset.act === "setSex") {
+    groupSettings(b.dataset.gk).sex[b.dataset.pk] = b.dataset.sex;
+    saveSettings();
+    return render();
+  }
   if (b.dataset.act === "notTaken") {
     (settings._notTaken ??= {})[b.dataset.nt] = true;
     saveSettings();

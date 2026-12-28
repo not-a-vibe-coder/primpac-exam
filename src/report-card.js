@@ -5,7 +5,8 @@
 
 import { esc, ordinal, fmt, printNow, slug, GRADES, getSheets } from "./scores.js";
 import { SCHOOL } from "./crest.js";
-import { autoComment } from "./compile.js";
+import { autoComment, principalComment } from "./compile.js";
+import { guessSex } from "./names.js";
 import { resultLink, decodeResult, resultHash } from "./share.js";
 
 const $ = (id) => document.getElementById(id);
@@ -70,10 +71,10 @@ export function snapshot(g, c, st, p) {
         : { s: r.subject, none: 1 },
     ),
     tc: st.teacherComments[k] ?? autoComment(p.average),
-    hc: st.headComments[k] ?? "",
+    hc: st.headComments[k] ?? principalComment(p),
     ht: st.headTeacher || "",
     nt: st.nextTerm || "",
-    sx: st.sex?.[k] || "",
+    sx: st.sex?.[k] || guessSex(p.name),
     att: [Number(st.daysOpened) || null, st.present?.[k] === undefined || st.present[k] === "" ? null : Number(st.present[k])],
     tr: traits.some(Boolean) ? [...AFFECTIVE, ...PSYCHOMOTOR].map((_, i) => traits[i] || "-").join("") : "",
   };
