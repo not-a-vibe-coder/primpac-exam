@@ -156,8 +156,8 @@ export function reportHTML(d) {
     ${traitsHTML(d)}
 
     <section class="rcd-comments">
-      <div><span>Class teacher’s comment</span><p>${esc(d.tc) || "&nbsp;"}</p><i>Signature &amp; date</i></div>
-      <div><span>Principal’s comment${d.ht ? ` · ${esc(d.ht)}` : ""}</span><p>${esc(d.hc) || "&nbsp;"}</p><i>Signature, stamp &amp; date</i></div>
+      <div><span>Class teacher’s comment</span><p>${esc(d.tc) || "&nbsp;"}</p></div>
+      <div><span>Principal’s comment${d.ht ? ` · ${esc(d.ht)}` : ""}</span><p>${esc(d.hc) || "&nbsp;"}</p></div>
     </section>
 
     <footer class="rcd-foot">
