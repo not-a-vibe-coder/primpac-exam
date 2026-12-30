@@ -10,7 +10,7 @@ export const GRADES = [
   { min: 50, grade: "C6", remark: "Credit" },
   { min: 45, grade: "D7", remark: "Pass" },
   { min: 40, grade: "D8", remark: "Pass" },
-  { min: 0, grade: "F9", remark: "Fail" },
+  { min: 0, grade: "F9", remark: "Needs improvement" },
 ];
 export const PASS_MARK = 40;
 export const TERMS = ["First Term", "Second Term", "Third Term"];
