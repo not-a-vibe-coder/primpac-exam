@@ -3062,3 +3062,24 @@ body.viewing-result {
 .rc-sex li > span {
   flex: 1;
 }
+.rc-keep {
+  margin-top: 14px;
+}
+.rc-keep summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rc-keep > * + * {
+  margin-top: 10px;
+}
+.rc-keep textarea {
+  width: 100%;
+  border: 1px solid var(--steel-200, #d9dee5);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: 12px/1.5 var(--mono);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--ink);
+  resize: vertical;
+}

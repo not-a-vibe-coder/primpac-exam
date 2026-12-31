@@ -237,7 +237,7 @@ async function shortLink(d, ref) {
     fetch("/api/result", {
       method: "POST",
       headers: { "content-type": "application/json", "x-primpac-code": localStorage.getItem("pq.photoCode") ?? "" },
-      body: JSON.stringify({ data: d, id: mine.id, key: mine.key }),
+      body: JSON.stringify({ data: d, id: mine.id, key: mine.key, claim: mine.claim === true }),
     });
   let res = await send();
   if (res.status === 401) {
@@ -247,18 +247,60 @@ async function shortLink(d, ref) {
     res = await send();
   }
   const out = await res.json().catch(() => null);
+  if (out?.error === "needcode") {
+    alert("To keep the links you already sent, the school code (PRIMPAC_CODE) has to be set on Vercel first.");
+    throw new Error("needcode");
+  }
   if (!res.ok || !out?.id) throw new Error(out?.error || "store");
-  links[ref] = { id: out.id, key: out.key };
-  store.set(LINKS_KEY, links);
+  // Read the list again just before saving: links for a whole class are made at the same
+  // time, and saving an older copy would wipe the links saved by the others meanwhile.
+  const now = store.get(LINKS_KEY) ?? {};
+  now[ref] = { id: out.id, key: out.key };
+  store.set(LINKS_KEY, now);
   return `${location.origin}/${out.id}`;
+}
+
+// Links already sent to parents, pasted back in ("Name: https://…/name-123456", optionally
+// under "*JSS 1*" class headings). Each student is tied to the link they already have; the
+// next "Copy every result link" updates those same links. `students` lists
+// { className, name, ref } for the term on screen.
+export function keepSentLinks(text, students) {
+  const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const links = store.get(LINKS_KEY) ?? {};
+  let heading = "";
+  const kept = [];
+  const unknown = [];
+  for (const raw of String(text).split("\n")) {
+    const line = raw.replace(/[*_]/g, "").trim();
+    if (!line) continue;
+    const m = line.match(/^(.+?):\s*\S*?\/([a-z0-9]+(?:-[a-z0-9]+)*-\d{6})\/?\s*$/);
+    if (!m) {
+      if (!/https?:/.test(line)) heading = norm(line);
+      continue;
+    }
+    const name = norm(m[1]);
+    let hits = students.filter((s) => norm(s.name) === name);
+    if (hits.length > 1 && heading) hits = hits.filter((s) => norm(s.className) === heading);
+    if (hits.length !== 1) {
+      unknown.push(m[1].trim());
+      continue;
+    }
+    links[hits[0].ref] = { id: m[2], key: "", claim: true };
+    kept.push(m[1].trim());
+  }
+  store.set(LINKS_KEY, links);
+  return { kept, unknown };
 }
 
 // `ref` names the student (class group + student) so they keep one link.
 export async function linkFor(d, ref) {
-  if (ref && !shortOff) {
+  const hasLink = ref && store.get(LINKS_KEY)?.[ref]?.id;
+  if (ref && (!shortOff || hasLink)) {
     try {
       return await shortLink(d, ref);
     } catch (err) {
+      // A student who already has a link must keep it: stop rather than hand out a different one.
+      if (err.message === "needcode" || store.get(LINKS_KEY)?.[ref]?.id) throw err;
       if (err.message !== "code") shortOff = true;
       console.warn("Short links unavailable, using a long link:", err.message);
     }

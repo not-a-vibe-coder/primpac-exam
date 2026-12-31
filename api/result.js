@@ -79,15 +79,22 @@ export async function POST(request) {
   } catch {
     return json(400, { error: "bad" });
   }
-  const { data, id, key } = body ?? {};
+  const { data, id, key, claim } = body ?? {};
   if (!data || typeof data !== "object" || typeof data.name !== "string" || !Array.isArray(data.rows)) return json(400, { error: "bad" });
 
   try {
     let useId = null;
     let useKey = null;
-    if (typeof id === "string" && ID.test(id) && typeof key === "string") {
-      const saved = await read(id).catch(() => null);
-      if (saved?.key === key) [useId, useKey] = [id, key];
+    if (typeof id === "string" && ID.test(id)) {
+      // A failed read must not turn into a brand-new link: let it fail and be tried again.
+      const saved = await read(id);
+      if (saved && typeof key === "string" && key && saved.key === key) [useId, useKey] = [id, key];
+      // A link already sent to a parent, pasted back in by the school: anyone holding the
+      // school code may update it. Without a school code nobody can, so say so.
+      else if (saved && claim === true) {
+        if (!code) return json(403, { error: "needcode" });
+        [useId, useKey] = [id, saved.key];
+      }
     }
     if (!useId) {
       for (let tries = 0; tries < 5 && !useId; tries++) {

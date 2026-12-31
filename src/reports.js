@@ -19,7 +19,24 @@ import { nameKey, subjectKey, classKey } from "./compile.js";
 import { likelySame } from "./intake.js";
 import { groups as groupSheets, compile, autoComment, principalComment } from "./compile.js";
 import { guessSex } from "./names.js";
-import { snapshot, reportHTML as cardHTML, saveImage, linkFor, whatsappText, printCard, AFFECTIVE, PSYCHOMOTOR } from "./report-card.js";
+import {
+  snapshot,
+  reportHTML as cardHTML,
+  saveImage,
+  linkFor,
+  keepSentLinks,
+  whatsappText,
+  printCard,
+  AFFECTIVE,
+  PSYCHOMOTOR,
+} from "./report-card.js";
+
+// Making a link failed for a student who already has one: nothing was handed out instead.
+const linkFailed = (err) => {
+  console.warn(err);
+  if (err?.message !== "needcode" && err?.message !== "code")
+    alert("Couldn’t update the result links just now. Check the internet and try again. Every student keeps the link they already have.");
+};
 
 const groups = () => groupSheets(getSheets());
 const SCHOOL = "school";
@@ -250,6 +267,15 @@ function schoolView(gs) {
           <div class="glass-button-shadow"></div>
         </div>
       </div>
+      <details class="rc-keep">
+        <summary>Already sent links to parents? Keep those same links</summary>
+        <p class="rc-foot-note">Paste the links you sent (as copied, with the class headings). Each student is tied to the link their parent already has, and the next “Copy every result link” updates those links instead of making new ones.</p>
+        <textarea id="rcKeep" rows="5" placeholder="Pacific Pleasance: https://…/pacific-pleasance-319398"></textarea>
+        <div class="print-row">
+          <button type="button" class="link-btn" data-act="schoolKeep">Keep these links</button>
+          <span id="rcKeepMsg" class="rc-foot-note"></span>
+        </div>
+      </details>
     </div>`;
 }
 
@@ -478,6 +504,19 @@ root.addEventListener("click", (e) => {
     return;
   }
   if (b.dataset.act === "schoolLinks" || b.dataset.act === "schoolPrint") return schoolAction(b);
+  if (b.dataset.act === "schoolKeep") {
+    const box = $("rcKeep");
+    const students = schoolData(groups()).classes.flatMap((x) =>
+      x.c.pupils.map((p) => ({ className: x.g.className, name: p.name, ref: `${x.g.key}|${p.key}` })),
+    );
+    const { kept, unknown } = keepSentLinks(box.value, students);
+    $("rcKeepMsg").textContent = kept.length
+      ? `Kept ${kept.length} link${kept.length === 1 ? "" : "s"}. Now tap “Copy every result link”: those same links will show the new scores.` +
+        (unknown.length ? ` Not matched: ${unknown.join(", ")}.` : "")
+      : "No links found. Paste lines like “Pacific Pleasance: https://…/pacific-pleasance-319398”.";
+    if (kept.length) box.value = "";
+    return;
+  }
   if (b.dataset.act === "setSex") {
     groupSettings(b.dataset.gk).sex[b.dataset.pk] = b.dataset.sex;
     saveSettings();
@@ -552,6 +591,9 @@ root.addEventListener("click", (e) => {
       await copyText(link);
       b.textContent = "Copied ✓";
       setTimeout(() => (b.textContent = "Copy link"), 1800);
+    }).catch((err) => {
+      wa?.close();
+      linkFailed(err);
     });
   } else if (act === "allLinks") {
     const label = b.textContent;
@@ -562,6 +604,9 @@ root.addEventListener("click", (e) => {
       await copyText(lines.join("\n\n"));
       b.textContent = `Copied ${lines.length} links ✓`;
       setTimeout(() => (b.textContent = label), 2200);
+    }).catch((err) => {
+      b.textContent = label;
+      linkFailed(err);
     });
   } else if (act === "printAll") {
     $("printArea").innerHTML = c.pupils
@@ -606,12 +651,18 @@ async function schoolAction(b) {
   b.disabled = true;
   const blocks = [];
   let n = 0;
-  for (const x of classes) {
-    const lines = await Promise.all(
-      x.c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(x.g, x.c, x.st, p), `${x.g.key}|${p.key}`)}`),
-    );
-    n += lines.length;
-    if (lines.length) blocks.push(`*${x.g.className}*\n\n${lines.join("\n\n")}`);
+  try {
+    for (const x of classes) {
+      const lines = await Promise.all(
+        x.c.pupils.filter((p) => p.taken).map(async (p) => `${p.name}: ${await linkFor(snapshot(x.g, x.c, x.st, p), `${x.g.key}|${p.key}`)}`),
+      );
+      n += lines.length;
+      if (lines.length) blocks.push(`*${x.g.className}*\n\n${lines.join("\n\n")}`);
+    }
+  } catch (err) {
+    b.innerHTML = label;
+    b.disabled = false;
+    return linkFailed(err);
   }
   await copyText(blocks.join("\n\n\n"));
   b.textContent = `Copied ${n} links ✓`;
